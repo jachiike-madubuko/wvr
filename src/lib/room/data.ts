@@ -14,7 +14,10 @@ import {
 } from "@/lib/collectibles/catalog";
 import { withTeacherDb } from "@/lib/db";
 import { isDemoProfile, type DemoProfile } from "@/lib/demo/seed";
-import type { SwitchRequest } from "@/lib/switch-requests/model";
+import {
+  normalizeTopInterests,
+  type SwitchRequest,
+} from "@/lib/switch-requests/model";
 import {
   PACK_COLORS,
   type InterventionStatus,
@@ -197,10 +200,11 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
       id: string;
       first_name: string;
       pack_id: string | null;
+      top_interest_pack_ids: string[] | null;
       version: number;
       is_demo: boolean;
     }>(
-      `SELECT s.id, s.first_name, m.pack_id, COALESCE(m.version, 0) AS version, s.is_demo
+      `SELECT s.id, s.first_name, m.pack_id, s.top_interest_pack_ids, COALESCE(m.version, 0) AS version, s.is_demo
          FROM public.students s
          LEFT JOIN public.group_memberships m ON m.student_id = s.id
         WHERE s.class_id = $1
@@ -358,6 +362,7 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
       id: s.id,
       firstName: s.first_name,
       packId: s.pack_id ?? packs[0]?.id ?? "pack_space",
+      topInterests: normalizeTopInterests(s.top_interest_pack_ids),
       version: Number(s.version),
       isDemo: Boolean(s.is_demo),
     }));

@@ -12,9 +12,6 @@ export type PackId = (typeof PACK_RING_ORDER)[number];
 export type InterestNode = {
   id: PackId;
   label: string;
-  adjacentIds: readonly [PackId, PackId];
-  primaryDestinationId: PackId;
-  nonAdjacentId: PackId;
   skinClass: string;
 };
 
@@ -22,55 +19,82 @@ export const INTEREST_RING: Record<PackId, InterestNode> = {
   pack_space: {
     id: "pack_space",
     label: "Space",
-    adjacentIds: ["pack_fashion", "pack_animals"],
-    primaryDestinationId: "pack_animals",
-    nonAdjacentId: "pack_video_games",
     skinClass: "wv-skin-pack_space",
   },
   pack_animals: {
     id: "pack_animals",
     label: "Animals",
-    adjacentIds: ["pack_space", "pack_cooking"],
-    primaryDestinationId: "pack_cooking",
-    nonAdjacentId: "pack_music",
     skinClass: "wv-skin-pack_animals",
   },
   pack_cooking: {
     id: "pack_cooking",
     label: "Cooking",
-    adjacentIds: ["pack_animals", "pack_video_games"],
-    primaryDestinationId: "pack_video_games",
-    nonAdjacentId: "pack_fashion",
     skinClass: "wv-skin-pack_cooking",
   },
   pack_video_games: {
     id: "pack_video_games",
     label: "Video Games",
-    adjacentIds: ["pack_cooking", "pack_music"],
-    primaryDestinationId: "pack_music",
-    nonAdjacentId: "pack_space",
     skinClass: "wv-skin-pack_video_games",
   },
   pack_music: {
     id: "pack_music",
     label: "Music",
-    adjacentIds: ["pack_video_games", "pack_fashion"],
-    primaryDestinationId: "pack_fashion",
-    nonAdjacentId: "pack_animals",
     skinClass: "wv-skin-pack_music",
   },
   pack_fashion: {
     id: "pack_fashion",
     label: "Fashion",
-    adjacentIds: ["pack_music", "pack_space"],
-    primaryDestinationId: "pack_space",
-    nonAdjacentId: "pack_cooking",
     skinClass: "wv-skin-pack_fashion",
   },
 };
 
+export const DEFAULT_TOP_INTERESTS: readonly PackId[] = [
+  "pack_space",
+  "pack_animals",
+  "pack_cooking",
+  "pack_video_games",
+  "pack_music",
+];
+
 export function interestForPack(packId: string): InterestNode {
   return INTEREST_RING[packId as PackId] ?? INTEREST_RING.pack_space;
+}
+
+export function normalizeTopInterests(
+  topInterests?: readonly string[] | null,
+): PackId[] {
+  const seen = new Set<PackId>();
+  if (Array.isArray(topInterests)) {
+    for (const id of topInterests) {
+      if (
+        (PACK_RING_ORDER as readonly string[]).includes(id) &&
+        !seen.has(id as PackId)
+      ) {
+        seen.add(id as PackId);
+      }
+    }
+  }
+  return seen.size > 0 ? Array.from(seen) : [...DEFAULT_TOP_INTERESTS];
+}
+
+export function isInTopInterests(
+  packId: string,
+  topInterests: readonly string[],
+): boolean {
+  return normalizeTopInterests(topInterests).includes(packId as PackId);
+}
+
+export function switchOptionsForStudent(
+  currentPackId: string,
+  topInterests?: readonly string[] | null,
+): { eligible: PackId[]; excluded: PackId[] } {
+  const top = normalizeTopInterests(topInterests);
+  return {
+    eligible: top.filter((id) => id !== currentPackId),
+    excluded: PACK_RING_ORDER.filter(
+      (id) => id !== currentPackId && !top.includes(id),
+    ),
+  };
 }
 
 export type RequestStatus = "pending" | "approved" | "denied" | "applied";
@@ -92,30 +116,29 @@ export type StudentSwitchState = {
   lastDenied: SwitchRequest | null;
 };
 
-export function isAdjacentPack(fromPackId: string, toPackId: string): boolean {
-  const from = INTEREST_RING[fromPackId as PackId];
-  if (!from) return false;
-  return (from.adjacentIds as readonly string[]).includes(toPackId);
-}
-
 export function canRequest(
   fromPackId: string,
   toPackId: string,
+  topInterests: readonly string[],
   current: SwitchRequest | null,
 ): boolean {
   if (current?.status === "pending" || current?.status === "approved") {
     return false;
   }
-  return isAdjacentPack(fromPackId, toPackId);
+  if (fromPackId === toPackId) {
+    return false;
+  }
+  return isInTopInterests(toPackId, topInterests);
 }
 
 export function submitRequest(
   studentId: string,
   fromPackId: string,
   toPackId: string,
+  topInterests: readonly string[],
   current: SwitchRequest | null,
 ): SwitchRequest {
-  if (!canRequest(fromPackId, toPackId, current)) {
+  if (!canRequest(fromPackId, toPackId, topInterests, current)) {
     throw new Error("request not allowed");
   }
   return {
@@ -226,8 +249,11 @@ export function classifySwitchError(err: unknown): {
   if (code === "40001") {
     return { status: 409, body: { error: "VERSION_CONFLICT" } };
   }
-  if (message.includes("not adjacent")) {
-    return { status: 400, body: { error: "NOT_ADJACENT" } };
+  if (message.includes("not in top five")) {
+    return { status: 400, body: { error: "NOT_IN_TOP_FIVE" } };
+  }
+  if (message.includes("already in destination pack")) {
+    return { status: 400, body: { error: "ALREADY_IN_PACK" } };
   }
   if (message.includes("student not on this class") || code === "42501") {
     return { status: 404, body: { error: "STUDENT_NOT_FOUND" } };

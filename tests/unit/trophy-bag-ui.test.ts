@@ -144,22 +144,36 @@ describe("TrophyBagPanel (v4 locked)", () => {
 });
 
 describe("RequestControl", () => {
-  it("renders skinned Ask button with high-contrast chip, delay note, and disabled non-adjacent option when idle", () => {
+  const cosmoTop5 = [
+    "pack_space",
+    "pack_animals",
+    "pack_cooking",
+    "pack_music",
+    "pack_fashion",
+  ] as const;
+
+  it("renders 4 skinned Top-5 Ask buttons with high-contrast chips and disabled outside-Top-5 option when idle", () => {
     const html = renderToStaticMarkup(
       createElement(RequestControl, {
         packId: "pack_space",
+        topInterests: [...cosmoTop5],
         switchState: { active: null, lastDenied: null },
         submitting: false,
         onAsk: () => {},
       }),
     );
 
-    expect(html).toContain("Ask to move to Animals");
+    expect(html.match(/data-ask-switch-pack=/g)).toHaveLength(4);
+    expect(html).toContain("Move to Animals");
+    expect(html).toContain("Move to Cooking");
+    expect(html).toContain("Move to Music");
+    expect(html).toContain("Move to Fashion");
     expect(html).toContain("wv-skin-pack_animals");
+    expect(html).toContain("wv-skin-pack_fashion");
     expect(html).toContain("rgba(6, 12, 24, 0.92)");
     expect(html).toContain("Today&#x27;s work: Space packet");
-    expect(html).toContain("You stay on Space for now");
-    expect(html).toContain("Video Games");
+    expect(html).toContain("Pick from your Top 5. You stay on Space for now");
+    expect(html).toContain("Video Games · Not in Top 5");
     expect(html).toContain("disabled");
   });
 
@@ -167,6 +181,7 @@ describe("RequestControl", () => {
     const pendingHtml = renderToStaticMarkup(
       createElement(RequestControl, {
         packId: "pack_space",
+        topInterests: [...cosmoTop5],
         switchState: {
           active: {
             id: "req-1",
@@ -191,6 +206,7 @@ describe("RequestControl", () => {
     const approvedHtml = renderToStaticMarkup(
       createElement(RequestControl, {
         packId: "pack_space",
+        topInterests: [...cosmoTop5],
         switchState: {
           active: {
             id: "req-1",
@@ -217,6 +233,7 @@ describe("RequestControl", () => {
     const deniedHtml = renderToStaticMarkup(
       createElement(RequestControl, {
         packId: "pack_space",
+        topInterests: [...cosmoTop5],
         switchState: {
           active: null,
           lastDenied: {
@@ -234,7 +251,7 @@ describe("RequestControl", () => {
       }),
     );
 
-    expect(deniedHtml).toContain("Ask to move to Animals");
+    expect(deniedHtml).toContain("Move to Animals");
     expect(deniedHtml).toContain("can ask again");
   });
 });

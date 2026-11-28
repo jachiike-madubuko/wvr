@@ -762,20 +762,43 @@ await check("anon get_student_collectibles returns variants, rejects invalid/exp
     if (!redCape || redCape.equipped !== true || !goldCape || goldCape.equipped !== false) {
       throw new Error(`unexpected variant items from get_student_collectibles: ${JSON.stringify(one)}`);
     }
+    if (!Array.isArray(one?.topInterests) || one.topInterests.length !== 5) {
+      throw new Error(`expected 5 topInterests from get_student_collectibles, got ${JSON.stringify(one?.topInterests)}`);
+    }
   });
 });
 
 // ---------------------------------------------------------------------------
-console.log("\n5c. Interest-Switch Requests RLS, Adjacency & Capability RPCs\n");
+console.log("\n5c. Interest-Switch Requests RLS, Top-5 & Capability RPCs\n");
 // ---------------------------------------------------------------------------
 
-await check("student_group_switch_requests enforces RLS, one-open-per-student, adjacency, and delayed apply", async () => {
+await check("student_group_switch_requests enforces RLS, one-open-per-student, Top-5 validation, and delayed apply", async () => {
   const hash = (await db.query("select encode(digest('tok-live', 'sha256'), 'hex') as h")).rows[0].h;
   const expiredHash = (await db.query("select encode(digest('tok-expired', 'sha256'), 'hex') as h")).rows[0].h;
 
-  // Ensure STUDENT_A is currently in pack_space
+  const adjFn = (
+    await db.query("select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'is_adjacent_pack'")
+  ).rows;
+  if (adjFn.length !== 0) {
+    throw new Error("is_adjacent_pack should have been dropped in migration 011");
+  }
+
+  // Ensure STUDENT_A is currently in pack_space and top_interest_pack_ids constraint rejects invalid lists
   await asTeacher(db, TEACHER_A, async () => {
     await db.query("select public.move_student_group($1, 'pack_space', 2)", [STUDENT_A]);
+    for (const badList of [
+      ["pack_space", "pack_animals", "pack_cooking", "pack_video_games"],
+      ["pack_space", "pack_animals", "pack_cooking", "pack_video_games", "pack_music", "pack_fashion"],
+      ["pack_space", "pack_space", "pack_cooking", "pack_video_games", "pack_music"],
+      ["pack_space", "pack_animals", "pack_cooking", "pack_video_games", "pack_unknown"],
+    ]) {
+      await refuses(
+        db,
+        "update public.students set top_interest_pack_ids = $2 where id = $1",
+        [STUDENT_A, badList],
+        "students_top_interest_pack_ids_check",
+      );
+    }
   });
 
   await asAnonApp(db, async () => {
@@ -810,9 +833,16 @@ await check("student_group_switch_requests enforces RLS, one-open-per-student, a
 
     await refuses(
       db,
-      "select public.submit_student_switch_request($1, $2, 'pack_video_games')",
+      "select public.submit_student_switch_request($1, $2, 'pack_fashion')",
       [hash, STUDENT_A],
-      "not adjacent",
+      "not in top five",
+    );
+
+    await refuses(
+      db,
+      "select public.submit_student_switch_request($1, $2, 'pack_space')",
+      [hash, STUDENT_A],
+      "already in destination pack",
     );
 
     const created = (

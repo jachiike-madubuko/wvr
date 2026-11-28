@@ -15,6 +15,7 @@ export type StudentRosterItem = {
 
 export type StudentCollectiblesBundle = {
   packId: string;
+  topInterests?: PackId[];
   items: StudentCollectibleRecord[];
 };
 

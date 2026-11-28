@@ -1,7 +1,7 @@
 import type { StudentAlert } from "@/domain/alerts/rules";
 import type { PaceBand, PaceCalendarBlock, PacePin, PaceSession } from "@/domain/pace/pace";
 import type { EquippedLoadout } from "@/lib/collectibles/catalog";
-import type { SwitchRequest } from "@/lib/switch-requests/model";
+import type { PackId, SwitchRequest } from "@/lib/switch-requests/model";
 
 export type DemoProfile = "sales_walkthrough" | "interactive_onboarding";
 
@@ -26,6 +26,7 @@ export type RoomStudent = {
   id: string;
   firstName: string;
   packId: string;
+  topInterests: PackId[];
   version: number;
   paceBand: PaceBand;
   subjectBands: Record<string, PaceBand>;

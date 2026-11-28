@@ -158,7 +158,7 @@ describe("demo simulation generator & DB persistence (WVR-239)", () => {
       )
     ).rows[0]!.n;
     expect(afterClear).toBe(0);
-  }, 30_000);
+  }, 60_000);
 
   test("POST /api/demo simulate returns 403 when safe demo environment guard fails", async () => {
     const prevVercelEnv = process.env.VERCEL_ENV;

@@ -649,6 +649,7 @@ export function BlockFlip({
             studentId={student.id}
             firstName={student.firstName}
             packId={studentBundle.packId}
+            topInterests={studentBundle.topInterests}
             records={studentBundle.items}
             switchState={studentSwitchState}
             submittingSwitch={submittingSwitch}

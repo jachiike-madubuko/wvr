@@ -17,6 +17,7 @@ import {
   type PackId,
   type StudentSwitchState,
   interestForPack,
+  switchOptionsForStudent,
 } from "@/lib/switch-requests/model";
 
 function StatePill({
@@ -41,20 +42,21 @@ function StatePill({
 
 export function RequestControl({
   packId,
+  topInterests,
   switchState,
   submitting,
   error,
   onAsk,
 }: {
   packId: string;
+  topInterests?: PackId[];
   switchState: StudentSwitchState;
   submitting: boolean;
   error?: string | null;
   onAsk: (toPackId: PackId) => void;
 }) {
   const current = interestForPack(packId);
-  const destination = interestForPack(current.primaryDestinationId);
-  const nonAdjacent = interestForPack(current.nonAdjacentId);
+  const { eligible, excluded } = switchOptionsForStudent(packId, topInterests);
   const active = switchState.active;
   const denied = !active ? switchState.lastDenied : null;
 
@@ -86,31 +88,41 @@ export function RequestControl({
               Approved, not applied yet
             </StatePill>
           ) : (
-            <button
-              type="button"
-              data-testid="ask-switch-btn"
-              disabled={submitting}
-              onClick={() => onAsk(destination.id)}
-              aria-label={`Ask to move to ${destination.label}`}
-              className={`${destination.skinClass} flex min-h-[60px] w-full cursor-pointer items-center justify-center rounded-2xl border border-white/25 px-4 py-3 shadow-lg transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60`}
+            <div
+              data-testid="ask-switch-grid"
+              className="grid grid-cols-2 gap-2"
             >
-              <span
-                data-testid="ask-switch-chip"
-                style={{
-                  display: "inline-block",
-                  background: CHIP_BG,
-                  color: "#ffffff",
-                  fontWeight: 700,
-                  padding: "6px 14px",
-                  borderRadius: 10,
-                }}
-                className="text-sm leading-tight"
-              >
-                {submitting
-                  ? "Sending request..."
-                  : `Ask to move to ${destination.label}`}
-              </span>
-            </button>
+              {eligible.map((destId) => {
+                const dest = interestForPack(destId);
+                return (
+                  <button
+                    key={dest.id}
+                    type="button"
+                    data-testid={`ask-switch-${dest.id}`}
+                    data-ask-switch-pack={dest.id}
+                    disabled={submitting}
+                    onClick={() => onAsk(dest.id)}
+                    aria-label={`Ask to move to ${dest.label}`}
+                    className={`${dest.skinClass} flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-xl border border-white/25 px-2.5 py-2 shadow-md transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60`}
+                  >
+                    <span
+                      data-testid={`ask-switch-chip-${dest.id}`}
+                      style={{
+                        display: "inline-block",
+                        background: CHIP_BG,
+                        color: "#ffffff",
+                        fontWeight: 700,
+                        padding: "5px 10px",
+                        borderRadius: 8,
+                      }}
+                      className="text-xs leading-tight"
+                    >
+                      {submitting ? "Sending..." : `Move to ${dest.label}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           <p className="text-xs leading-relaxed text-[#cbd5e1]">
@@ -118,7 +130,7 @@ export function RequestControl({
               ? `You stay on ${current.label} for now while your teacher reviews your request.`
               : active?.status === "approved"
                 ? `Your teacher said yes to ${interestForPack(active.toPackId).label}. You stay on ${current.label} until the boundary applies.`
-                : `The button shows the ${destination.label} look. You stay on ${current.label} for now. If your teacher says yes, the change does not happen right away.`}
+                : `Pick from your Top 5. You stay on ${current.label} for now. If your teacher says yes, the change does not happen right away.`}
           </p>
 
           <span role="status" aria-atomic="true" className="text-xs text-[#93c5fd]">
@@ -139,17 +151,28 @@ export function RequestControl({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs text-[#8892b0]">
-        <span>Not next door:</span>
-        <button
-          type="button"
-          disabled
-          data-testid="non-adjacent-option"
-          className="cursor-not-allowed rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs font-semibold text-[#8892b0] opacity-60"
-        >
-          {nonAdjacent.label} · Not adjacent
-        </button>
-      </div>
+      {excluded.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs text-[#8892b0]">
+          <span>Outside Top 5:</span>
+          <div className="flex flex-wrap gap-1.5">
+            {excluded.map((outId) => {
+              const out = interestForPack(outId);
+              return (
+                <button
+                  key={out.id}
+                  type="button"
+                  disabled
+                  data-testid={`outside-top5-${out.id}`}
+                  data-outside-top5-pack={out.id}
+                  className="cursor-not-allowed rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs font-semibold text-[#8892b0] opacity-60"
+                >
+                  {out.label} · Not in Top 5
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -158,6 +181,7 @@ export function TrophyBagPanel({
   studentId,
   firstName,
   packId,
+  topInterests,
   records,
   switchState,
   submittingSwitch,
@@ -167,6 +191,7 @@ export function TrophyBagPanel({
   studentId: string;
   firstName: string;
   packId: string;
+  topInterests?: PackId[];
   records: StudentCollectibleRecord[];
   switchState: StudentSwitchState;
   submittingSwitch: boolean;
@@ -183,6 +208,7 @@ export function TrophyBagPanel({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1.2fr_1fr]">
         <RequestControl
           packId={packId}
+          topInterests={topInterests}
           switchState={switchState}
           submitting={submittingSwitch}
           error={switchError}

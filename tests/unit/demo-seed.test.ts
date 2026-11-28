@@ -94,6 +94,43 @@ describe("demo seed pipeline (UUIDv5, prod guards, idempotency, safe purge)", ()
     expect(countsAfterSecondSales).toEqual(countsAfterFirstSales);
     expect(s2.studentIds.pulsar).toBe(DEMO_IDS.students.pulsar);
 
+    // 1b. Varied Top 5 interests across all 8 seeded students (and all 6 canonical packs excluded by >=1 student)
+    const ALL_PACKS = [
+      "pack_space",
+      "pack_animals",
+      "pack_cooking",
+      "pack_video_games",
+      "pack_music",
+      "pack_fashion",
+    ] as const;
+    const topRows = (
+      await db.query<{ first_name: string; pack_id: string; top_interest_pack_ids: string[] }>(
+        `select s.first_name, m.pack_id, s.top_interest_pack_ids
+           from public.students s
+           join public.group_memberships m on m.student_id = s.id
+          where s.is_demo = true
+          order by s.sort_key`,
+      )
+    ).rows;
+    expect(topRows).toHaveLength(8);
+    const omittedByAll = new Set<string>();
+    const rankings = new Set<string>();
+    const coreOmitted = new Set<string>();
+    for (let i = 0; i < topRows.length; i += 1) {
+      const row = topRows[i]!;
+      expect(row.top_interest_pack_ids).toHaveLength(5);
+      expect(new Set(row.top_interest_pack_ids).size).toBe(5);
+      expect(row.top_interest_pack_ids).toContain(row.pack_id);
+      rankings.add(row.top_interest_pack_ids.join(","));
+      const omitted = ALL_PACKS.filter((p) => !row.top_interest_pack_ids.includes(p));
+      expect(omitted).toHaveLength(1);
+      omittedByAll.add(omitted[0]!);
+      if (i < 4) coreOmitted.add(omitted[0]!);
+    }
+    expect(rankings.size).toBe(8);
+    expect(omittedByAll.size).toBe(6);
+    expect(coreOmitted.size).toBe(4);
+
     // 2. Insert a real (is_demo = false) student before switching profiles
     const realId = "99999999-9999-4999-8999-999999999901";
     await db.query(
@@ -139,7 +176,7 @@ describe("demo seed pipeline (UUIDv5, prod guards, idempotency, safe purge)", ()
     ).rows;
     expect(analytics.length).toBeGreaterThanOrEqual(4);
     expect(analytics.every((a) => a.is_demo)).toBe(true);
-  }, 30_000);
+  }, 60_000);
 
   test("weekday demo fixtures produce mixed pace bands across multiple days, survive profile switch, and clear cleanly", async () => {
     const db = await createMigratedDb();

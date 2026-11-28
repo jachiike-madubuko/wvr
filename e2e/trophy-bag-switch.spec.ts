@@ -83,12 +83,21 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
       page.locator('input[type="password"], input[type="email"]'),
     ).toHaveCount(0);
 
-    // AC-7 & D-12: Both Ask button and Avatar sit above the fold at 1280x800
-    const ask = page.getByTestId("ask-switch-btn");
-    await expect(ask).toBeVisible();
-    await expect(ask).toContainText("Ask to move to Animals");
-    const askBox = (await ask.boundingBox())!;
-    expect(askBox.y + askBox.height).toBeLessThanOrEqual(800);
+    // AC-7 & D-12: Both 2x2 Top-5 Ask buttons and Avatar sit above the fold at 1280x800
+    const askButtons = page.locator("[data-ask-switch-pack]");
+    await expect(askButtons).toHaveCount(4);
+    for (const packId of ["pack_animals", "pack_cooking", "pack_music", "pack_fashion"]) {
+      const btn = page.getByTestId(`ask-switch-${packId}`);
+      await expect(btn).toBeVisible();
+      const box = (await btn.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(800);
+    }
+    const ask = page.getByTestId("ask-switch-pack_animals");
+    await expect(ask).toContainText("Move to Animals");
+
+    const outsideOpt = page.getByTestId("outside-top5-pack_video_games");
+    await expect(outsideOpt).toBeDisabled();
+    await expect(outsideOpt).toContainText("Video Games · Not in Top 5");
 
     const avatarCard = page.getByTestId("avatar-wear-now");
     await expect(avatarCard).toBeVisible();
@@ -97,7 +106,7 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     expect(avatarBox.y + avatarBox.height).toBeLessThanOrEqual(800);
 
     // Worst-case chip contrast >= 14.6:1 over pure white
-    const chip = page.getByTestId("ask-switch-chip");
+    const chip = page.getByTestId("ask-switch-chip-pack_animals");
     const contrast = await chip.evaluate((el) => {
       const style = getComputedStyle(el);
       const bgMatch = style.backgroundColor.match(
@@ -195,22 +204,33 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
       students: { id: string; firstName: string }[];
     };
     const cosmoId = room.students.find((s) => s.firstName === "Cosmo")!.id;
+    const pulsarId = room.students.find((s) => s.firstName === "Pulsar")!.id;
 
-    // 1. Student submits adjacent request (Space -> Animals)
+    // 0. Verify Top-5 variation on Pulsar (omits pack_space)
+    await page.goto(`/s/demo-space-lesson?student=${pulsarId}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByTestId("student-tab-trophy-bag").click();
+    await expect(page.getByTestId("outside-top5-pack_space")).toBeDisabled();
+    await expect(page.getByTestId("outside-top5-pack_space")).toContainText(
+      "Space · Not in Top 5",
+    );
+
+    // 1. Cosmo submits Top-5 switch request (Space -> Animals)
     await page.goto(`/s/demo-space-lesson?student=${cosmoId}`, {
       waitUntil: "domcontentloaded",
     });
     await page.getByTestId("student-tab-trophy-bag").click();
-    await expect(page.getByTestId("non-adjacent-option")).toBeDisabled();
-    await expect(page.getByTestId("non-adjacent-option")).toContainText(
-      "Video Games",
+    await expect(page.getByTestId("outside-top5-pack_video_games")).toBeDisabled();
+    await expect(page.getByTestId("outside-top5-pack_video_games")).toContainText(
+      "Video Games · Not in Top 5",
     );
 
     const submitRes = page.waitForResponse(
       (r) =>
         r.url().includes("/switch-request") && r.request().method() === "POST",
     );
-    await page.getByTestId("ask-switch-btn").click();
+    await page.getByTestId("ask-switch-pack_animals").click();
     expect((await submitRes).status()).toBe(201);
 
     const pendingPill = page.getByTestId("switch-state-pending");
@@ -305,8 +325,8 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     await expect(page.getByTestId("todays-work-line")).toContainText(
       "Today's work: Animals packet",
     );
-    await expect(page.getByTestId("ask-switch-btn")).toContainText(
-      "Ask to move to Cooking",
+    await expect(page.getByTestId("ask-switch-pack_cooking")).toContainText(
+      "Move to Cooking",
     );
 
     await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -319,7 +339,7 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
       waitUntil: "domcontentloaded",
     });
     await page.getByTestId("student-tab-trophy-bag").click();
-    await page.getByTestId("ask-switch-btn").click();
+    await page.getByTestId("ask-switch-pack_cooking").click();
     await expect(page.getByTestId("switch-state-pending")).toBeVisible();
 
     await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -357,11 +377,61 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
       (r) =>
         r.url().includes("/switch-request") && r.request().method() === "POST",
     );
-    await page.getByTestId("ask-switch-btn").click();
+    await page.getByTestId("ask-switch-pack_cooking").click();
     expect((await reaskRes).status()).toBe(201);
     await expect(page.getByTestId("switch-state-pending")).toBeVisible();
 
     expect(pageErrors).toEqual([]);
+  });
+
+  test("Galaxy drag outlines show green for Top-5 interests and red for outside-Top-5 across varied students", async ({
+    page,
+    request,
+  }) => {
+    const room = (await (await request.get("/api/room")).json()) as {
+      students: { id: string; firstName: string }[];
+    };
+    const cosmoId = room.students.find((s) => s.firstName === "Cosmo")!.id;
+    const astraId = room.students.find((s) => s.firstName === "Astra")!.id;
+    const pulsarId = room.students.find((s) => s.firstName === "Pulsar")!.id;
+
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+
+    // 1. Drag Cosmo (omits pack_video_games, includes pack_animals & unoccupied pack_fashion)
+    const cosmoNode = page.locator(`[data-student-id="${cosmoId}"]`);
+    const cosmoBox = (await cosmoNode.boundingBox())!;
+    await page.mouse.move(cosmoBox.x + cosmoBox.width / 2, cosmoBox.y + cosmoBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(cosmoBox.x + cosmoBox.width / 2 + 16, cosmoBox.y + cosmoBox.height / 2, { steps: 4 });
+
+    await expect(page.locator('[data-galaxy-cell="pack_animals"]')).toHaveAttribute("data-drag-match", "top5");
+    await expect(page.locator('[data-galaxy-cell="pack_video_games"]')).toHaveAttribute("data-drag-match", "outside");
+    await expect(page.locator('[data-empty-pack-drop="pack_fashion"]')).toHaveAttribute("data-drag-match", "top5");
+    const vgBorder = await page.locator('[data-galaxy-cell="pack_video_games"]').evaluate(
+      (el) => getComputedStyle(el).borderColor,
+    );
+    expect(vgBorder).toContain("248, 113, 113");
+    await page.keyboard.press("Escape");
+
+    // 2. Drag Astra (omits pack_fashion -> unoccupied Fashion popover turns red)
+    const astraNode = page.locator(`[data-student-id="${astraId}"]`);
+    const astraBox = (await astraNode.boundingBox())!;
+    await page.mouse.move(astraBox.x + astraBox.width / 2, astraBox.y + astraBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(astraBox.x + astraBox.width / 2 + 16, astraBox.y + astraBox.height / 2, { steps: 4 });
+
+    await expect(page.locator('[data-empty-pack-drop="pack_fashion"]')).toHaveAttribute("data-drag-match", "outside");
+    await page.keyboard.press("Escape");
+
+    // 3. Drag Pulsar (omits pack_space -> occupied Space cluster turns red)
+    const pulsarNode = page.locator(`[data-student-id="${pulsarId}"]`);
+    const pulsarBox = (await pulsarNode.boundingBox())!;
+    await page.mouse.move(pulsarBox.x + pulsarBox.width / 2, pulsarBox.y + pulsarBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(pulsarBox.x + pulsarBox.width / 2 + 16, pulsarBox.y + pulsarBox.height / 2, { steps: 4 });
+
+    await expect(page.locator('[data-galaxy-cell="pack_space"]')).toHaveAttribute("data-drag-match", "outside");
+    await page.keyboard.press("Escape");
   });
 });
 

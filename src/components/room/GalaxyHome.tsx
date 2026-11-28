@@ -23,7 +23,7 @@ import { StudentAvatarHalo } from "@/components/avatars/StudentAvatar";
 import { nodeLook } from "@/lib/avatars/look";
 import type { EquippedLoadout } from "@/lib/collectibles/catalog";
 import type { RoomPack, RoomStudent } from "@/lib/room/types";
-import { interestForPack } from "@/lib/switch-requests/model";
+import { interestForPack, isInTopInterests } from "@/lib/switch-requests/model";
 import { AlertMark } from "./AlertMark";
 import { GalaxyField } from "./GalaxyField";
 import {
@@ -217,6 +217,11 @@ function PackCluster({
   const { setNodeRef, isOver } = useDroppable({ id: pack.id });
   const isTarget =
     activeStudent !== null && isOver && activeStudent.packId !== pack.id;
+  const inTop5 =
+    activeStudent !== null
+      ? isInTopInterests(pack.id, activeStudent.topInterests)
+      : false;
+  const dragMatch = activeStudent !== null ? (inTop5 ? "top5" : "outside") : undefined;
   const orbitRadius = Math.min(104, Math.max(70, 24 * members.length));
   const pacingData = isBreakdownOpen ? groupPacing(members, pack.id) : null;
 
@@ -225,13 +230,37 @@ function PackCluster({
       ref={setNodeRef}
       data-galaxy-cell={pack.id}
       data-drag-over={isTarget ? "true" : undefined}
+      data-drag-match={dragMatch}
       data-paused={isPaused ? "true" : undefined}
       className="wv-orbit-cell h-full w-full rounded-[24px] p-4 transition-colors"
       style={
         {
           "--orbit-r": `${orbitRadius}px`,
-          background: isTarget ? "rgba(74, 222, 128, 0.08)" : "transparent",
-          border: isTarget ? "2px dashed #4ade80" : "2px solid transparent",
+          background:
+            activeStudent === null
+              ? "transparent"
+              : inTop5
+                ? isTarget
+                  ? "rgba(74, 222, 128, 0.14)"
+                  : "rgba(74, 222, 128, 0.05)"
+                : isTarget
+                  ? "rgba(248, 113, 113, 0.16)"
+                  : "rgba(248, 113, 113, 0.06)",
+          border:
+            activeStudent === null
+              ? "2px solid transparent"
+              : inTop5
+                ? isTarget
+                  ? "2px dashed #4ade80"
+                  : "2px solid rgba(74, 222, 128, 0.78)"
+                : isTarget
+                  ? "2px dashed #f87171"
+                  : "2px solid rgba(248, 113, 113, 0.85)",
+          boxShadow: isTarget
+            ? inTop5
+              ? "0 0 0 2px rgba(74, 222, 128, 0.25)"
+              : "0 0 0 2px rgba(248, 113, 113, 0.25)"
+            : undefined,
         } as CSSProperties
       }
     >
@@ -291,7 +320,13 @@ function PackCluster({
   );
 }
 
-function EmptyPackDropItem({ pack }: { pack: RoomPack }) {
+function EmptyPackDropItem({
+  pack,
+  inTop5,
+}: {
+  pack: RoomPack;
+  inTop5: boolean;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: pack.id });
 
   return (
@@ -299,10 +334,15 @@ function EmptyPackDropItem({ pack }: { pack: RoomPack }) {
       ref={setNodeRef}
       data-empty-pack-drop={pack.id}
       data-drag-over={isOver ? "true" : undefined}
+      data-drag-match={inTop5 ? "top5" : "outside"}
       className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-colors ${
-        isOver
-          ? "border-2 border-dashed border-[#4ade80] bg-[#4ade80]/15 text-white"
-          : "border border-white/10 bg-white/[0.04] text-[#f6f1ea]"
+        inTop5
+          ? isOver
+            ? "border-2 border-dashed border-[#4ade80] bg-[#4ade80]/20 text-white"
+            : "border-2 border-[#4ade80]/80 bg-[#4ade80]/10 text-[#f6f1ea]"
+          : isOver
+            ? "border-2 border-dashed border-[#f87171] bg-[#f87171]/20 text-white"
+            : "border-2 border-[#f87171]/85 bg-[#f87171]/10 text-[#f6f1ea]"
       }`}
     >
       <span className="flex items-center gap-2">
@@ -318,7 +358,11 @@ function EmptyPackDropItem({ pack }: { pack: RoomPack }) {
         </span>
       </span>
       {isOver && (
-        <span className="text-[10px] font-bold uppercase tracking-wider text-[#4ade80]">
+        <span
+          className={`text-[10px] font-bold uppercase tracking-wider ${
+            inTop5 ? "text-[#4ade80]" : "text-[#f87171]"
+          }`}
+        >
           Drop
         </span>
       )}
@@ -591,7 +635,11 @@ export function GalaxyHome({
             </p>
             <div className="flex flex-col gap-1.5">
               {emptyPacks.map((pack) => (
-                <EmptyPackDropItem key={pack.id} pack={pack} />
+                <EmptyPackDropItem
+                  key={pack.id}
+                  pack={pack}
+                  inTop5={isInTopInterests(pack.id, activeStudent.topInterests)}
+                />
               ))}
             </div>
           </aside>

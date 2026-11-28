@@ -10,13 +10,13 @@ insert into public.classes (id, teacher_id, name, grade, nav_layout)
 values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '11111111-1111-4111-8111-111111111111', 'Room 204', 3, 'top')
 on conflict (id) do nothing;
 
-insert into public.students (id, class_id, first_name, sort_key) values
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd01', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Maya', 0),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd02', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Leo',  1),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd03', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Zoe',  2),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd04', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Noah', 3),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd05', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Ava',  4),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd06', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Kai',  5)
+insert into public.students (id, class_id, first_name, sort_key, top_interest_pack_ids) values
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd01', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Maya', 0, array['pack_fashion','pack_space','pack_cooking','pack_music','pack_video_games']::text[]),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd02', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Leo',  1, array['pack_video_games','pack_cooking','pack_space','pack_animals','pack_fashion']::text[]),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd03', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Zoe',  2, array['pack_video_games','pack_music','pack_space','pack_animals','pack_fashion']::text[]),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd04', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Noah', 3, array['pack_animals','pack_space','pack_music','pack_video_games','pack_cooking']::text[]),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd05', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Ava',  4, array['pack_fashion','pack_music','pack_animals','pack_cooking','pack_video_games']::text[]),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd06', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Kai',  5, array['pack_animals','pack_space','pack_cooking','pack_music','pack_fashion']::text[])
 on conflict (id) do nothing;
 
 insert into public.group_memberships (student_id, class_id, pack_id, version) values
