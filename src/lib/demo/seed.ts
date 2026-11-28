@@ -201,7 +201,8 @@ type CheckinSpec = {
 
 type CollectibleSpec = {
   itemId: string;
-  slot: "hat" | "eyewear" | "pet";
+  variant: string;
+  slot: "head" | "back" | "body" | "feet" | "hands";
   equipped: boolean;
   milestoneId: string;
   recallNote: string;
@@ -277,11 +278,12 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     },
     collectibles: [
       {
-        itemId: "space_cadet_cap",
-        slot: "hat",
+        itemId: "helmet_01",
+        variant: "",
+        slot: "head",
         equipped: true,
         milestoneId: "m1_first_block",
-        recallNote: "Kicked off the mission by completing your first Launch & Hook block.",
+        recallNote: "Mastered 10s addition",
       },
     ],
   },
@@ -362,18 +364,60 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     ],
     collectibles: [
       {
-        itemId: "space_cadet_cap",
-        slot: "hat",
+        itemId: "helmet_01",
+        variant: "",
+        slot: "head",
         equipped: true,
         milestoneId: "m1_first_block",
-        recallNote: "Kicked off the mission by completing your first Launch & Hook block.",
+        recallNote: "Mastered 10s addition",
       },
       {
-        itemId: "space_star_visor",
-        slot: "eyewear",
+        itemId: "visor_comeback",
+        variant: "",
+        slot: "head",
         equipped: false,
         milestoneId: "m2_practice_block",
-        recallNote: "Locked in star-pattern focus across two guided practice blocks.",
+        recallNote: "Kept going after 3 misses",
+      },
+      {
+        itemId: "cape_social",
+        variant: "red",
+        slot: "back",
+        equipped: true,
+        milestoneId: "m3_lesson_clear",
+        recallNote: "Put spaceflight events in order",
+      },
+      {
+        itemId: "cape_social",
+        variant: "gold",
+        slot: "back",
+        equipped: false,
+        milestoneId: "m4_credit_surge",
+        recallNote: "Matched landmarks to their countries",
+      },
+      {
+        itemId: "cape_social",
+        variant: "teal",
+        slot: "back",
+        equipped: false,
+        milestoneId: "m5_cross_skill",
+        recallNote: "Put a day of school in time order",
+      },
+      {
+        itemId: "badge_science",
+        variant: "",
+        slot: "body",
+        equipped: true,
+        milestoneId: "m3_lesson_clear",
+        recallNote: "Matched the planets to their names",
+      },
+      {
+        itemId: "boots_streak",
+        variant: "",
+        slot: "feet",
+        equipped: false,
+        milestoneId: "m2_practice_block",
+        recallNote: "Answered 3 in a row on the first try",
       },
     ],
   },
@@ -434,12 +478,9 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       },
     ],
     collectibles: [
-      { itemId: "space_cadet_cap", slot: "hat", equipped: false, milestoneId: "m1_first_block", recallNote: "Common: CCSS.MATH.3.NF.A.1 launch block." },
-      { itemId: "space_star_visor", slot: "eyewear", equipped: false, milestoneId: "m2_practice_block", recallNote: "Uncommon: guided fractions practice." },
-      { itemId: "space_mini_moon", slot: "pet", equipped: false, milestoneId: "m3_lesson_clear", recallNote: "Rare: 5-subject Space sequence clear." },
-      { itemId: "space_astro_helmet", slot: "hat", equipped: true, milestoneId: "m4_credit_surge", recallNote: "Epic: raised adaptive threshold mastered." },
-      { itemId: "space_nebula_goggles", slot: "eyewear", equipped: true, milestoneId: "m5_cross_skill", recallNote: "Mythic: cross-subject Space mastery." },
-      { itemId: "space_comet_ufo", slot: "pet", equipped: true, milestoneId: "m6_capstone", recallNote: "Legendary: Unit Capstone Legend." },
+      { itemId: "helmet_01", variant: "", slot: "head", equipped: true, milestoneId: "m1_first_block", recallNote: "Mastered 10s addition" },
+      { itemId: "cape_social", variant: "gold", slot: "back", equipped: true, milestoneId: "m4_credit_surge", recallNote: "Matched landmarks to their countries" },
+      { itemId: "star_traveler", variant: "", slot: "body", equipped: true, milestoneId: "m6_capstone", recallNote: "Traveled to a new galaxy" },
     ],
   },
 ];
@@ -482,7 +523,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       },
     ],
     collectibles: [
-      { itemId: "animals_cat_ears", slot: "hat", equipped: true, milestoneId: "m1_first_block", recallNote: "Started tracking the trail." },
+      { itemId: "visor_comeback", variant: "", slot: "head", equipped: true, milestoneId: "m1_first_block", recallNote: "Kept going after 3 misses" },
     ],
   },
   {
@@ -523,7 +564,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       },
     ],
     collectibles: [
-      { itemId: "cooking_chef_toque", slot: "hat", equipped: true, milestoneId: "m1_first_block", recallNote: "Prepped the station by completing your first Launch & Hook block." },
+      { itemId: "helmet_01", variant: "", slot: "head", equipped: true, milestoneId: "m1_first_block", recallNote: "Mastered 10s addition" },
     ],
   },
   {
@@ -571,7 +612,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       { daysAgo: 0, period: "am", mood: "happy", level: 5 },
     ],
     collectibles: [
-      { itemId: "games_pixel_shades", slot: "eyewear", equipped: true, milestoneId: "m2_practice_block", recallNote: "Cleared two guided practice stages without losing focus." },
+      { itemId: "badge_science", variant: "", slot: "body", equipped: true, milestoneId: "m2_practice_block", recallNote: "Matched the planets to their names" },
     ],
   },
   {
@@ -609,7 +650,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       },
     ],
     collectibles: [
-      { itemId: "music_note_sprite", slot: "pet", equipped: true, milestoneId: "m3_lesson_clear", recallNote: "Cleared the full lesson track to summon a floating Eighth-Note Sprite." },
+      { itemId: "cape_social", variant: "teal", slot: "back", equipped: true, milestoneId: "m3_lesson_clear", recallNote: "Put a day of school in time order" },
     ],
   },
 ];
@@ -699,6 +740,12 @@ export async function clearDemoData(
   );
   await client.query(
     `DELETE FROM public.student_action_threads
+      WHERE is_demo = true
+        AND student_id IN (SELECT id FROM public.students WHERE class_id = $1)`,
+    [classId],
+  );
+  await client.query(
+    `DELETE FROM public.student_group_switch_requests
       WHERE is_demo = true
         AND student_id IN (SELECT id FROM public.students WHERE class_id = $1)`,
     [classId],
@@ -1328,18 +1375,25 @@ export async function seedDemoProfile(
     );
   }
 
-  // Reset equipped demo slots before upsert so the one-equipped-per-slot unique index never collides
+  // Clear stale demo collectibles & switch requests so resets and variant swaps stay clean
   await client.query(
-    `UPDATE public.student_collectibles
-        SET equipped = false
+    `DELETE FROM public.student_collectibles
       WHERE student_id = ANY($1::uuid[]) AND is_demo = true`,
     [rosterIds],
   );
+  if (opts?.reset) {
+    await client.query(
+      `DELETE FROM public.student_group_switch_requests
+        WHERE student_id = ANY($1::uuid[]) AND is_demo = true`,
+      [rosterIds],
+    );
+  }
   const flatCollectibles = roster.flatMap((stu) =>
     stu.collectibles.map((item) => ({
-      id: uuidv5(`weaver:collectible:${stu.key}:${item.itemId}`),
+      id: uuidv5(`weaver:collectible:${stu.key}:${item.itemId}:${item.variant}`),
       studentId: stu.id,
       itemId: item.itemId,
+      variant: item.variant,
       slot: item.slot,
       equipped: item.equipped,
       milestoneId: item.milestoneId,
@@ -1349,12 +1403,12 @@ export async function seedDemoProfile(
   if (flatCollectibles.length > 0) {
     await client.query(
       `INSERT INTO public.student_collectibles
-         (id, student_id, item_id, slot, equipped, milestone_id, recall_note, is_demo)
-       SELECT u.id, u.student_id, u.item_id, u.slot, u.equipped, u.milestone_id, u.recall_note, true
+         (id, student_id, item_id, variant, slot, equipped, milestone_id, recall_note, is_demo)
+       SELECT u.id, u.student_id, u.item_id, u.variant, u.slot, u.equipped, u.milestone_id, u.recall_note, true
        FROM unnest(
-         $1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::boolean[], $6::text[], $7::text[]
-       ) AS u(id, student_id, item_id, slot, equipped, milestone_id, recall_note)
-       ON CONFLICT (student_id, item_id) DO UPDATE
+         $1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::text[], $6::boolean[], $7::text[], $8::text[]
+       ) AS u(id, student_id, item_id, variant, slot, equipped, milestone_id, recall_note)
+       ON CONFLICT (student_id, item_id, variant) DO UPDATE
          SET slot = excluded.slot,
              equipped = excluded.equipped,
              milestone_id = excluded.milestone_id,
@@ -1364,6 +1418,7 @@ export async function seedDemoProfile(
         flatCollectibles.map((c) => c.id),
         flatCollectibles.map((c) => c.studentId),
         flatCollectibles.map((c) => c.itemId),
+        flatCollectibles.map((c) => c.variant),
         flatCollectibles.map((c) => c.slot),
         flatCollectibles.map((c) => c.equipped),
         flatCollectibles.map((c) => c.milestoneId),

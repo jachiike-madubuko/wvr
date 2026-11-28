@@ -1,6 +1,7 @@
 import { isStruggleEvent } from "@/domain/config/weaver-config";
 import type { EquippedLoadout } from "@/lib/collectibles/catalog";
 import { scanForPii } from "@/lib/security/pii";
+import type { SwitchRequest } from "@/lib/switch-requests/model";
 import type { WheelLoad } from "./wheel";
 
 export type WheelAnswer = {
@@ -87,6 +88,7 @@ export type StudentProfileSnapshot = {
   packId: string;
   packLabel: string;
   equipped: EquippedLoadout;
+  switchRequest?: SwitchRequest | null;
   wheel: WheelLoad;
   checkins: SelCheckIn[];
   events: BlockEventRecord[];

@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { weaverConfig } from "@/domain/config/weaver-config";
 import type { RoomSnapshot } from "@/lib/room/types";
+import { interestForPack } from "@/lib/switch-requests/model";
 import { CalendarGrid } from "./CalendarGrid";
 import { DemoControlDrawer } from "./DemoControlDrawer";
 import { GalaxyHome } from "./GalaxyHome";
+import { SwitchApprovalModal } from "./SwitchApprovalModal";
 
 export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
   const [room, setRoom] = useState<RoomSnapshot>(initialRoom);
@@ -13,10 +15,19 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
   const [conflictMsg, setConflictMsg] = useState<string | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const [creditMultiplier, setCreditMultiplier] = useState(1);
+  const [openSwitchStudentId, setOpenSwitchStudentId] = useState<string | null>(null);
+  const [switchBusy, setSwitchBusy] = useState(false);
+
+  const openSwitchStudent = openSwitchStudentId
+    ? room.students.find(
+        (s) => s.id === openSwitchStudentId && s.switchRequest?.status === "pending",
+      ) ?? null
+    : null;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -133,6 +144,43 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
     }
   };
 
+  const handleDecideSwitch = async (
+    requestId: string,
+    studentId: string,
+    decision: "approved" | "denied",
+  ) => {
+    if (switchBusy) return;
+    setSwitchBusy(true);
+    try {
+      const res = await fetch(
+        `/api/room/switch-requests/${encodeURIComponent(requestId)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ decision }),
+        },
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        request?: NonNullable<(typeof room.students)[number]["switchRequest"]>;
+      };
+      setRoom((cur) => ({
+        ...cur,
+        students: cur.students.map((s) => {
+          if (s.id !== studentId) return s;
+          return {
+            ...s,
+            switchRequest: decision === "approved" ? (data.request ?? null) : null,
+          };
+        }),
+      }));
+      setOpenSwitchStudentId(null);
+    } finally {
+      setSwitchBusy(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#05070e] text-[#f6f1ea]">
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-white/10 bg-[#0a0e1a]/80 px-6 backdrop-blur-md">
@@ -231,7 +279,9 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
               packs={room.packs}
               students={room.students}
               paused={face !== "galaxy"}
+              switchModalOpen={Boolean(openSwitchStudent)}
               onMoveStudent={handleMoveStudent}
+              onOpenSwitchRequest={(stu) => setOpenSwitchStudentId(stu.id)}
             />
           </div>
 
@@ -249,6 +299,41 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
           </div>
         </div>
       </main>
+
+      <SwitchApprovalModal
+        open={Boolean(openSwitchStudent?.switchRequest)}
+        studentFirstName={openSwitchStudent?.firstName ?? ""}
+        currentLabel={
+          openSwitchStudent
+            ? interestForPack(openSwitchStudent.packId).label
+            : ""
+        }
+        requestedLabel={
+          openSwitchStudent?.switchRequest
+            ? interestForPack(openSwitchStudent.switchRequest.toPackId).label
+            : ""
+        }
+        busy={switchBusy}
+        onApprove={() => {
+          if (openSwitchStudent?.switchRequest) {
+            void handleDecideSwitch(
+              openSwitchStudent.switchRequest.id,
+              openSwitchStudent.id,
+              "approved",
+            );
+          }
+        }}
+        onDeny={() => {
+          if (openSwitchStudent?.switchRequest) {
+            void handleDecideSwitch(
+              openSwitchStudent.switchRequest.id,
+              openSwitchStudent.id,
+              "denied",
+            );
+          }
+        }}
+        onClose={() => setOpenSwitchStudentId(null)}
+      />
     </div>
   );
 }

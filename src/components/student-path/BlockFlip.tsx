@@ -9,17 +9,10 @@ import {
   useState,
   type MouseEvent,
 } from "react";
-import { CollectibleIcon } from "@/components/avatars/CollectibleSvg";
 import { StudentAvatarHalo } from "@/components/avatars/StudentAvatar";
 import { nodeLook } from "@/lib/avatars/look";
 import { FACE } from "@/lib/blocks/library";
-import {
-  type CollectibleItem,
-  RARITY_META,
-  type StudentCollectibleRecord,
-  evaluateMilestonesForPack,
-  loadoutFromCollectibles,
-} from "@/lib/collectibles/catalog";
+import { loadoutFromCollectibles } from "@/lib/collectibles/catalog";
 import { RIDDLE } from "@/lib/lesson/space-pins";
 import { PACK_COLORS } from "@/lib/room/types";
 import type {
@@ -40,10 +33,16 @@ import {
   mosaicRowSpan,
   mosaicTileHeight,
 } from "@/lib/student-path/mosaic-layout";
+import {
+  interestForPack,
+  type PackId,
+  type StudentSwitchState,
+  type SwitchRequest,
+} from "@/lib/switch-requests/model";
 import { BreakTimer } from "./BreakTimer";
-import { CollectibleInventory } from "./CollectibleInventory";
 import { DrawPad } from "./DrawPad";
 import { StudentSwitchModal } from "./StudentSwitchModal";
+import { TrophyBagPanel } from "./TrophyBagPanel";
 
 type FlipRect = { left: number; top: number; width: number; height: number };
 type FlipState = {
@@ -74,6 +73,7 @@ export function BlockFlip({
   roster,
   initialStudentId,
   initialCollectiblesByStudent,
+  initialSwitchRequestsByStudent,
   simulationEnabled = false,
   demoStudentIds,
 }: {
@@ -83,6 +83,7 @@ export function BlockFlip({
   roster: StudentRosterItem[];
   initialStudentId?: string | null;
   initialCollectiblesByStudent?: Record<string, StudentCollectiblesBundle>;
+  initialSwitchRequestsByStudent?: Record<string, StudentSwitchState>;
   simulationEnabled?: boolean;
   demoStudentIds?: string[];
 }) {
@@ -93,11 +94,14 @@ export function BlockFlip({
   const [activeTab, setActiveTab] = useState<"blocks" | "inventory">("blocks");
   const [completedIds, setCompletedIds] =
     useState<string[]>(initialCompletedIds);
-  const [collectiblesByStudent, setCollectiblesByStudent] = useState<
+  const [collectiblesByStudent] = useState<
     Record<string, StudentCollectiblesBundle>
   >(() => initialCollectiblesByStudent ?? {});
-  const [busyItemId, setBusyItemId] = useState<string | null>(null);
-  const [unlockToast, setUnlockToast] = useState<CollectibleItem | null>(null);
+  const [switchRequestsByStudent, setSwitchRequestsByStudent] = useState<
+    Record<string, StudentSwitchState>
+  >(() => initialSwitchRequestsByStudent ?? {});
+  const [submittingSwitch, setSubmittingSwitch] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const [simBusy, setSimBusy] = useState(false);
   const [simToast, setSimToast] = useState<string | null>(null);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
@@ -242,48 +246,36 @@ export function BlockFlip({
     return true;
   })();
 
-  const mutateCollectible = async (
-    studentId: string,
-    action: "unlock" | "equip" | "unequip",
-    item: CollectibleItem,
-    recallNote?: string,
-  ): Promise<boolean> => {
-    setBusyItemId(item.id);
+  const handleAskSwitch = async (toPackId: PackId) => {
+    if (!student || submittingSwitch) return;
+    setSubmittingSwitch(true);
+    setSwitchError(null);
     try {
       const res = await fetch(
-        `/api/student-path/${encodeURIComponent(token)}/collectibles`,
+        `/api/student-path/${encodeURIComponent(token)}/switch-request`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            studentId,
-            action,
-            itemId: item.id,
-            ...(recallNote ? { recallNote } : {}),
-          }),
+          body: JSON.stringify({ studentId: student.id, toPackId }),
         },
       );
-      if (!res.ok) return false;
       const data = (await res.json()) as {
-        ok: boolean;
-        items: StudentCollectibleRecord[];
+        ok?: boolean;
+        request?: SwitchRequest;
+        error?: string;
       };
-      if (data.ok && Array.isArray(data.items)) {
-        setCollectiblesByStudent((prev) => ({
-          ...prev,
-          [studentId]: {
-            packId: prev[studentId]?.packId ?? "pack_space",
-            items: data.items,
-          },
-        }));
-        if (action === "unlock") {
-          setUnlockToast(item);
-        }
-        return true;
+      if (!res.ok || !data.ok || !data.request) {
+        setSwitchError(data.error ?? "Could not send request.");
+        return;
       }
-      return false;
+      setSwitchRequestsByStudent((prev) => ({
+        ...prev,
+        [student.id]: { active: data.request!, lastDenied: null },
+      }));
+    } catch {
+      setSwitchError("Network error while sending request.");
     } finally {
-      setBusyItemId(null);
+      setSubmittingSwitch(false);
     }
   };
 
@@ -347,26 +339,6 @@ export function BlockFlip({
         const currentIdx = deck.findIndex((b) => b.id === activeBlock.id);
         const nextBlock = deck[currentIdx + 1];
         setCompletedIds(nextCompleted);
-
-        const bundle = collectiblesByStudent[student.id] ?? {
-          packId: "pack_space",
-          items: [],
-        };
-        const newlyUnlocked = evaluateMilestonesForPack({
-          packId: bundle.packId,
-          completedBlockCount: nextCompleted.length,
-          totalBlocks: Math.min(deck.length, 5),
-          adaptiveCredits: 0,
-          unlockedItemIds: bundle.items.map((r) => r.itemId),
-        });
-        for (const item of newlyUnlocked) {
-          await mutateCollectible(
-            student.id,
-            "unlock",
-            item,
-            item.defaultRecallNote,
-          );
-        }
 
         if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
         burstTimerRef.current = window.setTimeout(() => {
@@ -467,7 +439,7 @@ export function BlockFlip({
                 onClick={() => {
                   setStudent(item);
                   setActiveTab("blocks");
-                  setUnlockToast(null);
+                  setSwitchError(null);
                 }}
                 className="flex flex-col items-center gap-2.5 rounded-2xl border border-white/15 bg-[#12151f] px-4 py-5 text-lg font-bold text-[#f6f1ea] transition-transform hover:-translate-y-0.5 hover:border-[#58b6fa]"
               >
@@ -492,6 +464,11 @@ export function BlockFlip({
     packId: "pack_space",
     items: [],
   };
+  const currentInterest = interestForPack(studentBundle.packId);
+  const studentSwitchState = switchRequestsByStudent[student.id] ?? {
+    active: null,
+    lastDenied: null,
+  };
   const studentLoadout = loadoutFromCollectibles(studentBundle.items);
   const studentRingColor = PACK_COLORS[studentBundle.packId] ?? "#38bdf8";
 
@@ -511,7 +488,11 @@ export function BlockFlip({
 
   return (
     <div style={{ background: "var(--student-bg)" }} className="min-h-screen">
-      <main className="mx-auto flex min-h-screen max-w-[760px] flex-col gap-5 px-4 py-8 text-[#f6f1ea]">
+      <main
+        className={`mx-auto flex min-h-screen flex-col gap-5 px-4 py-8 text-[#f6f1ea] ${
+          activeTab === "inventory" ? "max-w-[920px]" : "max-w-[760px]"
+        }`}
+      >
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
             <div data-testid="student-deck-avatar" className="shrink-0">
@@ -525,7 +506,7 @@ export function BlockFlip({
             </div>
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#58b6fa]">
-                Grade 2 · {payload.packLabel ?? "Space"} · {student.firstName}
+                Grade 2 · {currentInterest.label} · {student.firstName}
               </p>
               <h1
                 className="mt-1 text-2xl font-bold"
@@ -617,7 +598,7 @@ export function BlockFlip({
           </div>
         )}
 
-        {/* Blocks / Inventory Tabs */}
+        {/* Blocks / Trophy Bag Tabs */}
         <nav
           aria-label="Student views"
           className="flex items-center gap-2 border-b border-white/10 pb-2"
@@ -625,7 +606,10 @@ export function BlockFlip({
           <button
             type="button"
             data-testid="student-tab-blocks"
-            onClick={() => setActiveTab("blocks")}
+            onClick={() => {
+              setActiveTab("blocks");
+              setSwitchError(null);
+            }}
             className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
               activeTab === "blocks"
                 ? "bg-[#58b6fa] text-[#08121e]"
@@ -636,15 +620,18 @@ export function BlockFlip({
           </button>
           <button
             type="button"
-            data-testid="student-tab-inventory"
-            onClick={() => setActiveTab("inventory")}
+            data-testid="student-tab-trophy-bag"
+            onClick={() => {
+              setActiveTab("inventory");
+              setSwitchError(null);
+            }}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
               activeTab === "inventory"
                 ? "bg-[#58b6fa] text-[#08121e]"
                 : "bg-[#121622] text-[#cbd5e1] hover:text-white"
             }`}
           >
-            <span>Inventory</span>
+            <span>Trophy Bag</span>
             <span
               className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
                 activeTab === "inventory"
@@ -657,77 +644,16 @@ export function BlockFlip({
           </button>
         </nav>
 
-        {unlockToast && (
-          <div
-            data-testid="unlock-toast"
-            role="status"
-            style={{
-              borderColor: RARITY_META[unlockToast.rarity].border,
-              backgroundColor: RARITY_META[unlockToast.rarity].bg,
-            }}
-            className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3"
-          >
-            <div className="flex items-center gap-3">
-              <CollectibleIcon
-                itemId={unlockToast.id}
-                className="h-9 w-9 shrink-0"
-              />
-              <div>
-                <p
-                  style={{ color: RARITY_META[unlockToast.rarity].color }}
-                  className="text-[10px] font-extrabold uppercase tracking-[0.14em]"
-                >
-                  New {unlockToast.rarity} Collectible Unlocked!
-                </p>
-                <p className="text-sm font-bold text-[#f6f1ea]">
-                  {unlockToast.name}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {activeTab !== "inventory" && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("inventory")}
-                  className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/25"
-                >
-                  Equip
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label="Dismiss unlock notice"
-                onClick={() => setUnlockToast(null)}
-                className="rounded-lg px-2 py-1 text-xs text-[#cbd5e1] hover:bg-white/10"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
-
         {activeTab === "inventory" ? (
-          <CollectibleInventory
+          <TrophyBagPanel
             studentId={student.id}
             firstName={student.firstName}
             packId={studentBundle.packId}
             records={studentBundle.items}
-            busyItemId={busyItemId}
-            onEquipToggle={async (item, currentlyEquipped) => {
-              await mutateCollectible(
-                student.id,
-                currentlyEquipped ? "unequip" : "equip",
-                item,
-              );
-            }}
-            onUnlockItem={async (item) => {
-              await mutateCollectible(
-                student.id,
-                "unlock",
-                item,
-                item.defaultRecallNote,
-              );
-            }}
+            switchState={studentSwitchState}
+            submittingSwitch={submittingSwitch}
+            switchError={switchError}
+            onAskSwitch={(toPackId) => void handleAskSwitch(toPackId)}
           />
         ) : (
           <div
@@ -1374,7 +1300,7 @@ export function BlockFlip({
             setActiveTab("blocks");
             setFlip(null);
             setBurst(false);
-            setUnlockToast(null);
+            setSwitchError(null);
             setSimToast(null);
             setSwitchModalOpen(false);
             if (typeof window !== "undefined") {

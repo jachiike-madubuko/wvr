@@ -1,5 +1,10 @@
-import type { CollectibleSlot, EquippedLoadout } from "@/lib/collectibles/catalog";
+import {
+  SLOTS,
+  type CollectibleSlot,
+  type EquippedLoadout,
+} from "@/lib/collectibles/catalog";
 import { withTeacherDb } from "@/lib/db";
+import type { SwitchRequest } from "@/lib/switch-requests/model";
 import {
   buildOfflineCoachingPlan,
   type ActionThreadMessage,
@@ -191,9 +196,10 @@ export async function getStudentProfile(
 
     const collectiblesRes = await client.query<{
       item_id: string;
+      variant: string;
       slot: CollectibleSlot;
     }>(
-      `SELECT item_id, slot
+      `SELECT item_id, variant, slot
          FROM public.student_collectibles
         WHERE student_id = $1::uuid AND equipped = true`,
       [studentId],
@@ -201,8 +207,38 @@ export async function getStudentProfile(
 
     const equipped: EquippedLoadout = {};
     for (const row of collectiblesRes.rows) {
-      equipped[row.slot] = row.item_id;
+      if (!(SLOTS as readonly string[]).includes(row.slot)) continue;
+      equipped[row.slot] = { itemId: row.item_id, variant: row.variant ?? "" };
     }
+
+    const switchRes = await client.query<{
+      id: string;
+      student_id: string;
+      from_pack_id: string;
+      to_pack_id: string;
+      status: "pending" | "approved";
+      scheduled_for: "next_session" | "next_boundary" | null;
+      decided_at: Date | null;
+    }>(
+      `SELECT id, student_id, from_pack_id, to_pack_id, status, scheduled_for, decided_at
+         FROM public.student_group_switch_requests
+        WHERE student_id = $1::uuid AND status IN ('pending', 'approved')
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [studentId],
+    );
+    const sr = switchRes.rows[0];
+    const switchRequest: SwitchRequest | null = sr
+      ? {
+          id: sr.id,
+          studentId: sr.student_id,
+          fromPackId: sr.from_pack_id,
+          toPackId: sr.to_pack_id,
+          status: sr.status,
+          scheduledFor: sr.scheduled_for,
+          decidedAt: sr.decided_at ? new Date(sr.decided_at).toISOString() : null,
+        }
+      : null;
 
     const checkins: SelCheckIn[] = checkinRes.rows.map((c) => ({
       date: c.checkin_date,
@@ -272,6 +308,7 @@ export async function getStudentProfile(
       packId: stu.pack_id ?? "pack_space",
       packLabel: stu.pack_label ?? "Space",
       equipped,
+      switchRequest,
       wheel,
       checkins,
       events,

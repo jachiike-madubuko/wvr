@@ -44,7 +44,7 @@ test("renders Galaxy Home, flips to Pace Calendar with G/C shortcuts, and toggle
   ).toBeGreaterThanOrEqual(8);
   await expect(
     page.locator(
-      `[data-student-id="${leoId}"] [data-equipped-item="cooking_chef_toque"]`,
+      `[data-student-id="${leoId}"] [data-equipped-item="helmet_01"]`,
     ),
   ).toBeVisible();
 

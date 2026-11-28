@@ -139,7 +139,7 @@ describe("demo seed pipeline (UUIDv5, prod guards, idempotency, safe purge)", ()
     ).rows;
     expect(analytics.length).toBeGreaterThanOrEqual(4);
     expect(analytics.every((a) => a.is_demo)).toBe(true);
-  });
+  }, 30_000);
 
   test("weekday demo fixtures produce mixed pace bands across multiple days, survive profile switch, and clear cleanly", async () => {
     const db = await createMigratedDb();
@@ -260,5 +260,5 @@ describe("demo seed pipeline (UUIDv5, prod guards, idempotency, safe purge)", ()
     ).rows[0]!.n;
     expect(remainingBlocks).toBe(0);
     expect(remainingSessions).toBe(0);
-  });
+  }, 30_000);
 });

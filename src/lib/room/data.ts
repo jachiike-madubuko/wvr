@@ -7,9 +7,14 @@ import {
   type PaceSession,
   sessionBand,
 } from "@/domain/pace/pace";
-import type { CollectibleSlot, EquippedLoadout } from "@/lib/collectibles/catalog";
+import {
+  SLOTS,
+  type CollectibleSlot,
+  type EquippedLoadout,
+} from "@/lib/collectibles/catalog";
 import { withTeacherDb } from "@/lib/db";
 import { isDemoProfile, type DemoProfile } from "@/lib/demo/seed";
+import type { SwitchRequest } from "@/lib/switch-requests/model";
 import {
   PACK_COLORS,
   type InterventionStatus,
@@ -299,9 +304,10 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
     const collectiblesRes = await client.query<{
       student_id: string;
       item_id: string;
+      variant: string;
       slot: CollectibleSlot;
     }>(
-      `SELECT sc.student_id, sc.item_id, sc.slot
+      `SELECT sc.student_id, sc.item_id, sc.variant, sc.slot
          FROM public.student_collectibles sc
          JOIN public.students s ON s.id = sc.student_id
         WHERE s.class_id = $1 AND sc.equipped = true`,
@@ -310,9 +316,42 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
 
     const equippedByStudent = new Map<string, EquippedLoadout>();
     for (const row of collectiblesRes.rows) {
+      if (!(SLOTS as readonly string[]).includes(row.slot)) continue;
       const loadout = equippedByStudent.get(row.student_id) ?? {};
-      loadout[row.slot] = row.item_id;
+      loadout[row.slot] = { itemId: row.item_id, variant: row.variant ?? "" };
       equippedByStudent.set(row.student_id, loadout);
+    }
+
+    const switchRes = await client.query<{
+      id: string;
+      student_id: string;
+      from_pack_id: string;
+      to_pack_id: string;
+      status: "pending" | "approved";
+      scheduled_for: "next_session" | "next_boundary" | null;
+      decided_at: Date | null;
+      created_at: Date;
+    }>(
+      `SELECT id, student_id, from_pack_id, to_pack_id, status, scheduled_for, decided_at, created_at
+         FROM public.student_group_switch_requests
+        WHERE class_id = $1 AND status IN ('pending', 'approved')
+        ORDER BY created_at DESC`,
+      [cls.id],
+    );
+
+    const switchByStudent = new Map<string, SwitchRequest>();
+    for (const r of switchRes.rows) {
+      if (switchByStudent.has(r.student_id)) continue;
+      switchByStudent.set(r.student_id, {
+        id: r.id,
+        studentId: r.student_id,
+        fromPackId: r.from_pack_id,
+        toPackId: r.to_pack_id,
+        status: r.status,
+        scheduledFor: r.scheduled_for,
+        decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+        createdAt: new Date(r.created_at).toISOString(),
+      });
     }
 
     const baseStudents = studentsRes.rows.map((s) => ({
@@ -462,6 +501,7 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
         currentLessonTitle: activeLessonTitle,
         currentPathToken: activeLessonTitle ? "demo-space-lesson" : null,
         equipped: equippedByStudent.get(stu.id) ?? {},
+        switchRequest: switchByStudent.get(stu.id) ?? null,
         interventionStatus,
         alert,
         creditsEarned,
@@ -495,5 +535,108 @@ export async function moveStudentGroup(payload: MoveStudentPayload): Promise<num
       [payload.studentId, payload.toPackId, payload.expectedVersion],
     );
     return Number(res.rows[0]?.version ?? payload.expectedVersion);
+  });
+}
+
+export async function decideSwitchRequest(args: {
+  requestId: string;
+  decision: "approved" | "denied";
+}): Promise<SwitchRequest | null> {
+  if (!UUID_RE.test(args.requestId)) return null;
+  return withTeacherDb(async (client) => {
+    const res = await client.query<{
+      id: string;
+      student_id: string;
+      from_pack_id: string;
+      to_pack_id: string;
+      status: "approved" | "denied";
+      scheduled_for: "next_session" | "next_boundary" | null;
+      decided_at: Date | null;
+    }>(
+      `UPDATE public.student_group_switch_requests
+          SET status = $2,
+              scheduled_for = CASE WHEN $2 = 'approved' THEN 'next_session' ELSE NULL END,
+              decided_by_teacher_id = public.current_teacher_id(),
+              decided_at = now()
+        WHERE id = $1::uuid
+          AND status = 'pending'
+        RETURNING id, student_id, from_pack_id, to_pack_id, status, scheduled_for, decided_at`,
+      [args.requestId, args.decision],
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: r.id,
+      studentId: r.student_id,
+      fromPackId: r.from_pack_id,
+      toPackId: r.to_pack_id,
+      status: r.status,
+      scheduledFor: r.scheduled_for,
+      decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+    };
+  });
+}
+
+export async function applyScheduledSwitchRequests(args?: {
+  studentId?: string;
+}): Promise<SwitchRequest[]> {
+  if (args?.studentId && !UUID_RE.test(args.studentId)) {
+    throw new Error("Invalid studentId");
+  }
+  return withTeacherDb(async (client) => {
+    const rows = (
+      await client.query<{
+        id: string;
+        student_id: string;
+        from_pack_id: string;
+        to_pack_id: string;
+        version: number;
+      }>(
+        `SELECT r.id, r.student_id, r.from_pack_id, r.to_pack_id,
+                COALESCE(m.version, 0) AS version
+           FROM public.student_group_switch_requests r
+           LEFT JOIN public.group_memberships m ON m.student_id = r.student_id
+          WHERE r.status = 'approved'
+            AND ($1::uuid IS NULL OR r.student_id = $1::uuid)
+          FOR UPDATE OF r`,
+        [args?.studentId ?? null],
+      )
+    ).rows;
+
+    const applied: SwitchRequest[] = [];
+    for (const row of rows) {
+      await client.query(
+        `SELECT public.move_student_group($1::uuid, $2::text, $3::integer)`,
+        [row.student_id, row.to_pack_id, Number(row.version)],
+      );
+      const upd = await client.query<{
+        id: string;
+        student_id: string;
+        from_pack_id: string;
+        to_pack_id: string;
+        decided_at: Date | null;
+      }>(
+        `UPDATE public.student_group_switch_requests
+            SET status = 'applied',
+                scheduled_for = NULL,
+                applied_at = now()
+          WHERE id = $1::uuid
+          RETURNING id, student_id, from_pack_id, to_pack_id, decided_at`,
+        [row.id],
+      );
+      const r = upd.rows[0];
+      if (r) {
+        applied.push({
+          id: r.id,
+          studentId: r.student_id,
+          fromPackId: r.from_pack_id,
+          toPackId: r.to_pack_id,
+          status: "applied",
+          scheduledFor: null,
+          decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+        });
+      }
+    }
+    return applied;
   });
 }

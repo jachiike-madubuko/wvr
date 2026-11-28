@@ -98,8 +98,8 @@ values (
 )
 on conflict (student_id, kind) do nothing;
 
-insert into public.student_collectibles (student_id, item_id, slot, equipped, milestone_id, recall_note) values
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd02', 'cooking_chef_toque', 'hat',     true, 'm1_first_block',    'Prepped the station by completing your first Launch & Hook block.'),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd03', 'games_pixel_shades', 'eyewear', true, 'm2_practice_block', 'Cleared two guided practice stages without losing focus.'),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd04', 'music_note_sprite',  'pet',     true, 'm3_lesson_clear',   'Cleared the full lesson track to summon a floating Eighth-Note Sprite.')
-on conflict (student_id, item_id) do nothing;
+insert into public.student_collectibles (student_id, item_id, variant, slot, equipped, milestone_id, recall_note) values
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd02', 'helmet_01',     '',     'head', true, 'm1_first_block',    'Mastered 10s addition'),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd03', 'cape_social',   'gold', 'back', true, 'm2_practice_block', 'Matched landmarks to their countries'),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd04', 'badge_science', '',     'body', true, 'm3_lesson_clear',   'Matched the planets to their names')
+on conflict (student_id, item_id, variant) do nothing;

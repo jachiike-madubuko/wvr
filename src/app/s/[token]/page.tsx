@@ -44,6 +44,7 @@ export default async function StudentPathPage({
       roster={data.roster}
       initialStudentId={initialStudentId}
       initialCollectiblesByStudent={data.collectiblesByStudent}
+      initialSwitchRequestsByStudent={data.switchRequestsByStudent}
       simulationEnabled={simContext.enabled}
       demoStudentIds={simContext.demoStudentIds}
     />

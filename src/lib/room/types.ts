@@ -1,6 +1,7 @@
 import type { StudentAlert } from "@/domain/alerts/rules";
 import type { PaceBand, PaceCalendarBlock, PacePin, PaceSession } from "@/domain/pace/pace";
 import type { EquippedLoadout } from "@/lib/collectibles/catalog";
+import type { SwitchRequest } from "@/lib/switch-requests/model";
 
 export type DemoProfile = "sales_walkthrough" | "interactive_onboarding";
 
@@ -32,6 +33,7 @@ export type RoomStudent = {
   currentLessonTitle: string | null;
   currentPathToken: string | null;
   equipped?: EquippedLoadout;
+  switchRequest?: SwitchRequest | null;
   isDemo?: boolean;
   interventionStatus?: InterventionStatus;
   alert?: StudentAlert | null;

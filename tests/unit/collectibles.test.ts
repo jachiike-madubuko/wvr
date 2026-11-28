@@ -7,36 +7,32 @@ import {
   nodeLook,
 } from "@/lib/avatars/look";
 import {
+  CHIP_BG,
+  CHIP_BG_RGBA,
   COLLECTIBLE_BY_ID,
   COLLECTIBLE_CATALOG,
-  RARITY_ORDER,
+  SLOT_LABEL,
+  SLOTS,
   type StudentCollectibleRecord,
-  collectiblesForTheme,
-  evaluateMilestonesForPack,
+  VARIANT_MNEMONIC,
+  assertEquippedInvariant,
+  buildTrophyBagTiles,
+  contrastRatioOverBg,
   loadoutFromCollectibles,
-  nextLockedMilestoneItem,
-  validateCollectibleAction,
+  slotCountLabel,
+  slotOf,
 } from "@/lib/collectibles/catalog";
-
-const ROOM_PACKS = [
-  "pack_space",
-  "pack_animals",
-  "pack_cooking",
-  "pack_fashion",
-  "pack_music",
-  "pack_video_games",
-] as const;
 
 describe("nodeLook", () => {
   it("is deterministic for the same seed", () => {
-    const a = nodeLook("student-maya-01");
-    const b = nodeLook("student-maya-01");
+    const a = nodeLook("student-cosmo-01");
+    const b = nodeLook("student-cosmo-01");
     expect(a).toEqual(b);
   });
 
   it("produces valid trait values that vary independently across seeds", () => {
     const looks = [
-      "maya",
+      "cosmo",
       "leo",
       "ava",
       "noah",
@@ -65,212 +61,179 @@ describe("nodeLook", () => {
   });
 });
 
-describe("COLLECTIBLE_CATALOG", () => {
-  it("contains 36 unique items across 6 room themes and 6 rarities", () => {
-    expect(COLLECTIBLE_CATALOG).toHaveLength(36);
-    const ids = new Set(COLLECTIBLE_CATALOG.map((item) => item.id));
-    expect(ids.size).toBe(36);
-    expect(COLLECTIBLE_BY_ID.size).toBe(36);
-
-    for (const packId of ROOM_PACKS) {
-      const items = collectiblesForTheme(packId);
-      expect(items).toHaveLength(6);
-      expect(items.map((i) => i.rarity)).toEqual([...RARITY_ORDER]);
-
-      const slotCounts = items.reduce<Record<string, number>>((acc, item) => {
-        acc[item.slot] = (acc[item.slot] ?? 0) + 1;
-        return acc;
-      }, {});
-      expect(slotCounts).toEqual({ hat: 2, eyewear: 2, pet: 2 });
-    }
+describe("WVR-227 5-slot catalog", () => {
+  it("defines the 5 slots in exact order and display labels", () => {
+    expect(SLOTS).toEqual(["head", "back", "body", "feet", "hands"]);
+    expect(SLOT_LABEL).toEqual({
+      head: "Head",
+      back: "Back (capes)",
+      body: "Body",
+      feet: "Feet",
+      hands: "Hands",
+    });
   });
-});
 
-describe("evaluateMilestonesForPack", () => {
-  it("unlocks tiers progressively for block counts and adaptive credits", () => {
-    expect(
-      evaluateMilestonesForPack({
-        packId: "pack_space",
-        completedBlockCount: 0,
-        totalBlocks: 3,
-        adaptiveCredits: 0,
-        unlockedItemIds: [],
-      }),
-    ).toEqual([]);
-
-    const oneBlock = evaluateMilestonesForPack({
-      packId: "pack_space",
-      completedBlockCount: 1,
-      totalBlocks: 3,
-      adaptiveCredits: 40,
-      unlockedItemIds: [],
-    });
-    expect(oneBlock.map((i) => i.id)).toEqual(["space_cadet_cap"]);
-
-    const twoBlocks = evaluateMilestonesForPack({
-      packId: "pack_space",
-      completedBlockCount: 2,
-      totalBlocks: 3,
-      adaptiveCredits: 80,
-      unlockedItemIds: ["space_cadet_cap"],
-    });
-    expect(twoBlocks.map((i) => i.id)).toEqual(["space_star_visor"]);
-
-    const lessonClear = evaluateMilestonesForPack({
-      packId: "pack_space",
-      completedBlockCount: 3,
-      totalBlocks: 3,
-      adaptiveCredits: 120,
-      unlockedItemIds: ["space_cadet_cap", "space_star_visor"],
-    });
-    expect(lessonClear.map((i) => i.id)).toEqual(["space_mini_moon"]);
-
-    const allCredits = evaluateMilestonesForPack({
-      packId: "pack_space",
-      completedBlockCount: 3,
-      totalBlocks: 3,
-      adaptiveCredits: 360,
-      unlockedItemIds: [
-        "space_cadet_cap",
-        "space_star_visor",
-        "space_mini_moon",
-      ],
-    });
-    expect(allCredits.map((i) => i.id)).toEqual([
-      "space_astro_helmet",
-      "space_nebula_goggles",
-      "space_comet_ufo",
+  it("contains exactly the 8 WVR-227 catalog items and does not invent a 9th for variants", () => {
+    expect(COLLECTIBLE_CATALOG).toHaveLength(8);
+    expect(COLLECTIBLE_BY_ID.size).toBe(8);
+    expect(COLLECTIBLE_CATALOG.map((c) => c.name)).toEqual([
+      "Number Helmet",
+      "Comeback Visor",
+      "Social Cape",
+      "Planet Badge",
+      "Traveler Star",
+      "Streak Boots",
+      "Word Gloves",
+      "Art Brush",
+    ]);
+    expect(slotOf("cape_social")).toBe("back");
+    expect(() => slotOf("unknown_item")).toThrow(/unknown catalog id/i);
+    expect(Object.keys(VARIANT_MNEMONIC)).toEqual([
+      "cape_social:red",
+      "cape_social:gold",
+      "cape_social:teal",
     ]);
   });
 
-  it("is idempotent when all milestones are already unlocked", () => {
-    const allIds = collectiblesForTheme("pack_animals").map((i) => i.id);
-    const result = evaluateMilestonesForPack({
-      packId: "pack_animals",
-      completedBlockCount: 5,
-      totalBlocks: 3,
-      adaptiveCredits: 500,
-      unlockedItemIds: allIds,
-    });
-    expect(result).toEqual([]);
+  it("formats slot count labels accurately", () => {
+    expect(slotCountLabel(3, 1)).toBe("3 owned · 1 equipped");
+    expect(slotCountLabel(1, 0)).toBe("1 owned · none equipped");
+    expect(slotCountLabel(0, 0)).toBe("none owned yet");
   });
 });
 
-describe("nextLockedMilestoneItem", () => {
-  it("ascends strictly Common -> Uncommon -> Rare -> Epic -> Mythic -> Legendary -> null", () => {
-    const unlocked: string[] = [];
-    const observedRarities: string[] = [];
+describe("assertEquippedInvariant", () => {
+  it("accepts multiple capes when at most one is equipped, and accepts owned-but-unequipped slots", () => {
+    expect(() => assertEquippedInvariant([])).not.toThrow();
+    expect(() =>
+      assertEquippedInvariant([
+        { catalogId: "helmet_01", variant: "", equipped: true },
+        { catalogId: "visor_comeback", variant: "", equipped: false },
+        { catalogId: "cape_social", variant: "red", equipped: true },
+        { catalogId: "cape_social", variant: "gold", equipped: false },
+        { catalogId: "cape_social", variant: "teal", equipped: false },
+        { catalogId: "boots_streak", variant: "", equipped: false },
+      ]),
+    ).not.toThrow();
+  });
 
-    for (let step = 0; step < 6; step++) {
-      const next = nextLockedMilestoneItem("pack_music", unlocked);
-      expect(next).not.toBeNull();
-      observedRarities.push(next!.rarity);
-      unlocked.push(next!.id);
+  it("throws if two items in the same slot are equipped (including two variants of Social Cape)", () => {
+    expect(() =>
+      assertEquippedInvariant([
+        { catalogId: "cape_social", variant: "red", equipped: true },
+        { catalogId: "cape_social", variant: "gold", equipped: true },
+      ]),
+    ).toThrow(/slot back has two equipped items/i);
+
+    expect(() =>
+      assertEquippedInvariant([
+        { catalogId: "helmet_01", variant: "", equipped: true },
+        { catalogId: "visor_comeback", variant: "", equipped: true },
+      ]),
+    ).toThrow(/slot head has two equipped items/i);
+  });
+});
+
+describe("buildTrophyBagTiles & loadoutFromCollectibles", () => {
+  const cosmoRecords: StudentCollectibleRecord[] = [
+    {
+      itemId: "helmet_01",
+      variant: "",
+      slot: "head",
+      equipped: true,
+      milestoneId: "m1",
+      recallNote: "Mastered 10s addition",
+      unlockedAt: "2026-11-27T00:00:00Z",
+    },
+    {
+      itemId: "visor_comeback",
+      variant: "",
+      slot: "head",
+      equipped: false,
+      milestoneId: "m2",
+      recallNote: "Kept going after 3 misses",
+      unlockedAt: "2026-11-27T00:01:00Z",
+    },
+    {
+      itemId: "cape_social",
+      variant: "red",
+      slot: "back",
+      equipped: true,
+      milestoneId: "m3",
+      recallNote: "Put spaceflight events in order",
+      unlockedAt: "2026-11-27T00:02:00Z",
+    },
+    {
+      itemId: "cape_social",
+      variant: "gold",
+      slot: "back",
+      equipped: false,
+      milestoneId: "m4",
+      recallNote: "Matched landmarks to their countries",
+      unlockedAt: "2026-11-27T00:03:00Z",
+    },
+    {
+      itemId: "cape_social",
+      variant: "teal",
+      slot: "back",
+      equipped: false,
+      milestoneId: "m5",
+      recallNote: "Put a day of school in time order",
+      unlockedAt: "2026-11-27T00:04:00Z",
+    },
+    {
+      itemId: "badge_science",
+      variant: "",
+      slot: "body",
+      equipped: true,
+      milestoneId: "m6",
+      recallNote: "Matched the planets to their names",
+      unlockedAt: "2026-11-27T00:05:00Z",
+    },
+    {
+      itemId: "boots_streak",
+      variant: "",
+      slot: "feet",
+      equipped: false,
+      milestoneId: "m7",
+      recallNote: "Answered 3 in a row on the first try",
+      unlockedAt: "2026-11-27T00:06:00Z",
+    },
+  ];
+
+  it("builds 10 tiles for Cosmo with 3 capes, non-empty unlocked mnemonics, and null locked mnemonics", () => {
+    const tiles = buildTrophyBagTiles(cosmoRecords);
+    expect(tiles).toHaveLength(10);
+
+    const capes = tiles.filter((t) => t.catalogId === "cape_social");
+    expect(capes.map((c) => `${c.title}:${c.status}`)).toEqual([
+      "Social Cape · Red:equipped",
+      "Social Cape · Gold:owned",
+      "Social Cape · Teal:owned",
+    ]);
+
+    for (const tile of tiles) {
+      if (tile.status === "locked") {
+        expect(tile.mnemonic).toBeNull();
+      } else {
+        expect(tile.mnemonic).toBeTruthy();
+      }
     }
-
-    expect(observedRarities).toEqual([...RARITY_ORDER]);
-    expect(nextLockedMilestoneItem("pack_music", unlocked)).toBeNull();
   });
-});
 
-describe("loadoutFromCollectibles", () => {
-  it("preserves cross-theme equipped gear when student switches packs", () => {
-    const records: StudentCollectibleRecord[] = [
-      {
-        itemId: "space_cadet_cap",
-        slot: "hat",
-        equipped: true,
-        milestoneId: "m1_first_block",
-        recallNote: "Earned in Space",
-        unlockedAt: "2026-11-24T00:00:00Z",
-      },
-      {
-        itemId: "animals_safari_specs",
-        slot: "eyewear",
-        equipped: true,
-        milestoneId: "m2_practice_block",
-        recallNote: "Earned in Animals",
-        unlockedAt: "2026-11-24T00:05:00Z",
-      },
-      {
-        itemId: "music_note_sprite",
-        slot: "pet",
-        equipped: false,
-        milestoneId: "m3_lesson_clear",
-        recallNote: "Unlocked in Music",
-        unlockedAt: "2026-11-24T00:10:00Z",
-      },
-      {
-        itemId: "games_pixel_ghost",
-        slot: "pet",
-        equipped: true,
-        milestoneId: "m3_lesson_clear",
-        recallNote: "Equipped in Video Games",
-        unlockedAt: "2026-11-24T00:15:00Z",
-      },
-    ];
-
-    expect(loadoutFromCollectibles(records)).toEqual({
-      hat: "space_cadet_cap",
-      eyewear: "animals_safari_specs",
-      pet: "games_pixel_ghost",
+  it("derives EquippedLoadout containing only equipped items and enforces invariant", () => {
+    expect(loadoutFromCollectibles(cosmoRecords)).toEqual({
+      head: { itemId: "helmet_01", variant: "" },
+      back: { itemId: "cape_social", variant: "red" },
+      body: { itemId: "badge_science", variant: "" },
     });
   });
 });
 
-describe("validateCollectibleAction", () => {
-  const validUuid = "11111111-2222-4333-8444-555555555555";
-
-  it("accepts valid unlock/equip/unequip payloads and trims recallNote", () => {
-    const res = validateCollectibleAction({
-      studentId: validUuid,
-      action: "unlock",
-      itemId: "space_cadet_cap",
-      recallNote: "  Finished launch block!  ",
-    });
-    expect(res).toEqual({
-      ok: true,
-      data: {
-        studentId: validUuid,
-        action: "unlock",
-        itemId: "space_cadet_cap",
-        recallNote: "Finished launch block!",
-      },
-    });
-  });
-
-  it("rejects invalid UUIDs, unknown itemIds, bad actions, and oversized recallNotes", () => {
-    expect(
-      validateCollectibleAction({
-        studentId: "not-a-uuid",
-        action: "equip",
-        itemId: "space_cadet_cap",
-      }),
-    ).toEqual({ ok: false, error: "Invalid studentId" });
-
-    expect(
-      validateCollectibleAction({
-        studentId: validUuid,
-        action: "equip",
-        itemId: "does_not_exist",
-      }),
-    ).toEqual({ ok: false, error: "Unknown itemId" });
-
-    expect(
-      validateCollectibleAction({
-        studentId: validUuid,
-        action: "delete",
-        itemId: "space_cadet_cap",
-      }),
-    ).toEqual({ ok: false, error: "Invalid action" });
-
-    expect(
-      validateCollectibleAction({
-        studentId: validUuid,
-        action: "unlock",
-        itemId: "space_cadet_cap",
-        recallNote: "a".repeat(281),
-      }),
-    ).toEqual({ ok: false, error: "recallNote exceeds 280 characters" });
+describe("Ask button label chip contrast", () => {
+  it("achieves >= 14.6:1 worst-case contrast for white text over pure white background", () => {
+    expect(CHIP_BG).toBe("rgba(6, 12, 24, 0.92)");
+    const ratio = contrastRatioOverBg(CHIP_BG_RGBA, [255, 255, 255], [255, 255, 255]);
+    expect(ratio).toBeGreaterThanOrEqual(14.6);
   });
 });

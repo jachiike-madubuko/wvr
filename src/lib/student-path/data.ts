@@ -1,10 +1,11 @@
-import type {
-  CollectibleAction,
-  CollectibleSlot,
-  StudentCollectibleRecord,
-} from "@/lib/collectibles/catalog";
+import type { StudentCollectibleRecord } from "@/lib/collectibles/catalog";
 import { withAnonDb } from "@/lib/db";
 import { hashStudentToken } from "@/lib/security/path-tokens";
+import type {
+  PackId,
+  StudentSwitchState,
+  SwitchRequest,
+} from "@/lib/switch-requests/model";
 import type { RawPathPayload } from "./deck";
 
 export type StudentRosterItem = {
@@ -26,6 +27,7 @@ export type OpenStudentPathResult = {
   };
   roster: StudentRosterItem[];
   collectiblesByStudent: Record<string, StudentCollectiblesBundle>;
+  switchRequestsByStudent: Record<string, StudentSwitchState>;
 };
 
 export async function openStudentPath(
@@ -57,6 +59,12 @@ export async function openStudentPath(
       tokenHash,
     ]);
 
+    const switchRes = await client.query<{
+      requests: Record<string, StudentSwitchState> | null;
+    }>(`SELECT public.get_student_switch_requests($1) AS requests`, [
+      tokenHash,
+    ]);
+
     return {
       variationId: pathData.variationId,
       payload: pathData.payload ?? {},
@@ -65,6 +73,7 @@ export async function openStudentPath(
         ? rosterRes.rows[0]!.roster
         : [],
       collectiblesByStudent: collectiblesRes.rows[0]?.collectibles ?? {},
+      switchRequestsByStudent: switchRes.rows[0]?.requests ?? {},
     };
   });
 }
@@ -89,32 +98,20 @@ export async function saveStudentPathSession(args: {
   });
 }
 
-export async function saveStudentCollectible(args: {
+export async function submitStudentSwitchRequest(args: {
   plainToken: string;
   studentId: string;
-  action: CollectibleAction;
-  itemId: string;
-  slot: CollectibleSlot;
-  milestoneId?: string;
-  recallNote?: string;
-}): Promise<StudentCollectibleRecord[] | null> {
+  toPackId: PackId;
+}): Promise<SwitchRequest | null> {
   const trimmed = args.plainToken.trim();
   if (!trimmed || !UUID_RE.test(args.studentId)) return null;
   const tokenHash = hashStudentToken(trimmed);
 
   return withAnonDb(async (client) => {
-    const res = await client.query<{ items: StudentCollectibleRecord[] | null }>(
-      `SELECT public.save_student_collectible($1, $2::uuid, $3, $4, $5, $6, $7) AS items`,
-      [
-        tokenHash,
-        args.studentId,
-        args.action,
-        args.itemId,
-        args.slot,
-        args.milestoneId ?? null,
-        args.recallNote ?? "",
-      ],
+    const res = await client.query<{ req: SwitchRequest | null }>(
+      `SELECT public.submit_student_switch_request($1, $2::uuid, $3) AS req`,
+      [tokenHash, args.studentId, args.toPackId],
     );
-    return res.rows[0]?.items ?? null;
+    return res.rows[0]?.req ?? null;
   });
 }

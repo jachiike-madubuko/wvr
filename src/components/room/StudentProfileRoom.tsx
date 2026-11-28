@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { StudentAvatarHalo } from "@/components/avatars/StudentAvatar";
 import { weaverConfig } from "@/domain/config/weaver-config";
 import { PACK_COLORS } from "@/lib/room/types";
+import { interestForPack } from "@/lib/switch-requests/model";
 import {
   buildMasteryNodes,
   type ActionThreadRecord,
@@ -118,9 +119,27 @@ export function StudentProfileRoom({
             size="md"
           />
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
-              {profile.className} · {profile.packLabel}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
+                {profile.className} · {profile.packLabel}
+              </p>
+              {profile.switchRequest?.status === "pending" && (
+                <span
+                  data-testid="profile-switch-status"
+                  className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200"
+                >
+                  Switch to {interestForPack(profile.switchRequest.toPackId).label} pending
+                </span>
+              )}
+              {profile.switchRequest?.status === "approved" && (
+                <span
+                  data-testid="profile-switch-status"
+                  className="rounded-full border border-[#58b6fa]/40 bg-[#58b6fa]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#93c5fd]"
+                >
+                  Moving to {interestForPack(profile.switchRequest.toPackId).label} at boundary
+                </span>
+              )}
+            </div>
             <h1
               className="text-3xl font-bold"
               style={{ fontFamily: "var(--font-serif-display)" }}
