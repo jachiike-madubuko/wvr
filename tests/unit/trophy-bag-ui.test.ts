@@ -6,6 +6,7 @@ import {
   TrophyBagPanel,
 } from "@/components/student-path/TrophyBagPanel";
 import type { StudentCollectibleRecord } from "@/lib/collectibles/catalog";
+import { FORBIDDEN_STUDENT_COPY_RE } from "@/lib/switch-requests/model";
 
 const COSMO_RECORDS: StudentCollectibleRecord[] = [
   {
@@ -73,13 +74,23 @@ const COSMO_RECORDS: StudentCollectibleRecord[] = [
   },
 ];
 
-describe("TrophyBagPanel (v4 locked)", () => {
+const COSMO_TOP5 = [
+  "pack_space",
+  "pack_animals",
+  "pack_cooking",
+  "pack_music",
+  "pack_fashion",
+] as const;
+
+describe("TrophyBagPanel (v4 locked + condensed copy)", () => {
   it("renders 5 slot headings in exact order, slot counts, rule line, and 3 capes", () => {
     const html = renderToStaticMarkup(
       createElement(TrophyBagPanel, {
         studentId: "dddddddd-dddd-4ddd-8ddd-dddddddddd04",
         firstName: "Cosmo",
         packId: "pack_space",
+        topInterests: [...COSMO_TOP5],
+        credits: 4,
         records: COSMO_RECORDS,
         switchState: { active: null, lastDenied: null },
         submittingSwitch: false,
@@ -104,10 +115,12 @@ describe("TrophyBagPanel (v4 locked)", () => {
     expect(html).toContain("1 owned · none equipped");
     expect(html).toContain("none owned yet");
     expect(html).toContain("Only one per slot is equipped at a time.");
+    expect(html).not.toContain("You can own more than one item for a slot.");
 
     expect(html).toContain("Social Cape · Red");
     expect(html).toContain("Social Cape · Gold");
     expect(html).toContain("Social Cape · Teal");
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(html)).toBe(false);
   });
 
   it("renders non-interactive tiles (no buttons or tabindex) and only draws equipped items on the avatar rig", () => {
@@ -116,6 +129,8 @@ describe("TrophyBagPanel (v4 locked)", () => {
         studentId: "dddddddd-dddd-4ddd-8ddd-dddddddddd04",
         firstName: "Cosmo",
         packId: "pack_space",
+        topInterests: [...COSMO_TOP5],
+        credits: 4,
         records: COSMO_RECORDS,
         switchState: { active: null, lastDenied: null },
         submittingSwitch: false,
@@ -125,13 +140,11 @@ describe("TrophyBagPanel (v4 locked)", () => {
 
     expect(html).toContain("Avatar · what you wear now");
     expect(html.match(/data-status=/g)).toHaveLength(10);
-    // Tiles must not have tabindex, button elements, or data-equipped-item inside the bag grid
     const bagSection = html.slice(html.indexOf('aria-label="Trophy Bag"'));
     expect(bagSection).not.toContain("<button");
     expect(bagSection).not.toContain("tabindex=");
     expect(bagSection).not.toContain("data-equipped-item=");
 
-    // Avatar rig contains ONLY equipped items
     const rigSection = html.slice(0, html.indexOf('aria-label="Trophy Bag"'));
     expect(rigSection).toContain('data-equipped-item="helmet_01"');
     expect(rigSection).toContain('data-equipped-item="cape_social:red"');
@@ -143,20 +156,38 @@ describe("TrophyBagPanel (v4 locked)", () => {
   });
 });
 
-describe("RequestControl", () => {
-  const cosmoTop5 = [
-    "pack_space",
-    "pack_animals",
-    "pack_cooking",
-    "pack_music",
-    "pack_fashion",
-  ] as const;
-
-  it("renders 4 skinned Top-5 Ask buttons with high-contrast chips and disabled outside-Top-5 option when idle", () => {
+describe("RequestControl (WVR-252 hybrid states a-h)", () => {
+  it("state (a) locked below target: inline credit bar, 0 request buttons, 4 clearly non-pressable cards", () => {
     const html = renderToStaticMarkup(
       createElement(RequestControl, {
         packId: "pack_space",
-        topInterests: [...cosmoTop5],
+        topInterests: [...COSMO_TOP5],
+        credits: 4,
+        switchState: { active: null, lastDenied: null },
+        submitting: false,
+        onAsk: () => {},
+      }),
+    );
+
+    expect(html).toContain("Your top five");
+    expect(html).toContain("4 of 10 credits");
+    expect(html).toContain("<progress");
+    expect(html).toContain("Fixture");
+    expect(html).not.toContain("data-ask-switch-pack=");
+    expect(html).not.toContain("<button");
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).toContain("Locked · credits");
+    expect(html).toContain("Today&#x27;s work: Space packet");
+    expect(html).not.toContain("Outside Top 5");
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(html)).toBe(false);
+  });
+
+  it("state (b) ready at target: 4 skinned Ask buttons with >=14.6:1 chips and no slop subheader", () => {
+    const html = renderToStaticMarkup(
+      createElement(RequestControl, {
+        packId: "pack_space",
+        topInterests: [...COSMO_TOP5],
+        credits: 10,
         switchState: { active: null, lastDenied: null },
         submitting: false,
         onAsk: () => {},
@@ -164,28 +195,28 @@ describe("RequestControl", () => {
     );
 
     expect(html.match(/data-ask-switch-pack=/g)).toHaveLength(4);
-    expect(html).toContain("Move to Animals");
-    expect(html).toContain("Move to Cooking");
-    expect(html).toContain("Move to Music");
-    expect(html).toContain("Move to Fashion");
+    expect(html).toContain("Ask to switch to Animals");
+    expect(html).toContain("Ask to switch to Cooking");
+    expect(html).toContain("Ask to switch to Music");
+    expect(html).toContain("Ask to switch to Fashion");
     expect(html).toContain("wv-skin-pack_animals");
     expect(html).toContain("wv-skin-pack_fashion");
     expect(html).toContain("rgba(6, 12, 24, 0.92)");
-    expect(html).toContain("Today&#x27;s work: Space packet");
-    expect(html).toContain("Pick from your Top 5. You stay on Space for now");
-    expect(html).toContain("Video Games · Not in Top 5");
-    expect(html).toContain("disabled");
+    expect(html).not.toContain("Pick from your Top 5.");
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(html)).toBe(false);
   });
 
-  it("renders flat disabled pills without destination skin for pending and approved states", () => {
+  it("states (c) pending & (d) scheduled: flat non-pressable cards without destination skins", () => {
     const pendingHtml = renderToStaticMarkup(
       createElement(RequestControl, {
         packId: "pack_space",
-        topInterests: [...cosmoTop5],
+        topInterests: [...COSMO_TOP5],
+        credits: 10,
         switchState: {
           active: {
             id: "req-1",
             studentId: "s-1",
+            kind: "student_request",
             fromPackId: "pack_space",
             toPackId: "pack_animals",
             status: "pending",
@@ -200,17 +231,21 @@ describe("RequestControl", () => {
     );
 
     expect(pendingHtml).toContain("Request sent · waiting");
-    expect(pendingHtml).toContain("disabled");
+    expect(pendingHtml).toContain("Requested");
+    expect(pendingHtml).not.toContain("<button");
     expect(pendingHtml).not.toContain("wv-skin-pack_animals");
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(pendingHtml)).toBe(false);
 
     const approvedHtml = renderToStaticMarkup(
       createElement(RequestControl, {
         packId: "pack_space",
-        topInterests: [...cosmoTop5],
+        topInterests: [...COSMO_TOP5],
+        credits: 10,
         switchState: {
           active: {
             id: "req-1",
             studentId: "s-1",
+            kind: "student_request",
             fromPackId: "pack_space",
             toPackId: "pack_animals",
             status: "approved",
@@ -225,20 +260,24 @@ describe("RequestControl", () => {
     );
 
     expect(approvedHtml).toContain("Approved, not applied yet");
-    expect(approvedHtml).toContain("disabled");
+    expect(approvedHtml).toContain("Approved · starts later");
+    expect(approvedHtml).not.toContain("<button");
     expect(approvedHtml).not.toContain("wv-skin-pack_animals");
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(approvedHtml)).toBe(false);
   });
 
-  it("allows asking again immediately after a deny", () => {
+  it("state (e) denied: exact v4 deny line and cards return immediately", () => {
     const deniedHtml = renderToStaticMarkup(
       createElement(RequestControl, {
         packId: "pack_space",
-        topInterests: [...cosmoTop5],
+        topInterests: [...COSMO_TOP5],
+        credits: 10,
         switchState: {
           active: null,
           lastDenied: {
             id: "req-1",
             studentId: "s-1",
+            kind: "student_request",
             fromPackId: "pack_space",
             toPackId: "pack_animals",
             status: "denied",
@@ -251,7 +290,92 @@ describe("RequestControl", () => {
       }),
     );
 
-    expect(deniedHtml).toContain("Move to Animals");
-    expect(deniedHtml).toContain("can ask again");
+    expect(deniedHtml).toContain("Ask to switch to Animals");
+    expect(deniedHtml).toContain(
+      "Your teacher said not now. You are still on Space. You can ask again.",
+    );
+    expect(deniedHtml).not.toContain("Requested");
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(deniedHtml)).toBe(false);
+  });
+
+  it("states (f) force-coming, (g) awaiting_pick (no preselect), and (h) applied carry-over", () => {
+    const comingHtml = renderToStaticMarkup(
+      createElement(RequestControl, {
+        packId: "pack_space",
+        topInterests: [...COSMO_TOP5],
+        credits: 4,
+        switchState: {
+          active: {
+            id: "req-f",
+            studentId: "s-1",
+            kind: "teacher_force",
+            fromPackId: "pack_space",
+            toPackId: null,
+            status: "scheduled",
+            scheduledFor: "next_boundary",
+            decidedAt: "2026-11-28T12:00:00Z",
+          },
+          lastDenied: null,
+        },
+        submitting: false,
+        onAsk: () => {},
+      }),
+    );
+
+    expect(comingHtml).toContain("pick your next interest");
+    expect(comingHtml).not.toContain("<button");
+    expect(comingHtml).not.toContain("Requested");
+    expect(comingHtml).not.toContain("wv-skin-");
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(comingHtml)).toBe(false);
+
+    const pickHtml = renderToStaticMarkup(
+      createElement(RequestControl, {
+        packId: "pack_space",
+        topInterests: [...COSMO_TOP5],
+        credits: 4,
+        switchState: {
+          active: {
+            id: "req-f",
+            studentId: "s-1",
+            kind: "teacher_force",
+            fromPackId: "pack_space",
+            toPackId: null,
+            status: "awaiting_pick",
+            scheduledFor: "next_boundary",
+            decidedAt: "2026-11-28T12:00:00Z",
+          },
+          lastDenied: null,
+        },
+        selectedPickId: null,
+        submitting: false,
+        onAsk: () => {},
+        onSelectPick: () => {},
+        onConfirmPick: () => {},
+        onCancelPick: () => {},
+      }),
+    );
+
+    expect(pickHtml).toContain("Pick your next interest");
+    expect(pickHtml.match(/data-pick-switch-pack=/g)).toHaveLength(4);
+    expect(pickHtml.match(/aria-pressed="false"/g)).toHaveLength(4);
+    expect(pickHtml).toContain("wv-skin-pack_animals");
+    expect(pickHtml).toContain("Current");
+    expect(pickHtml).toContain("Fixture");
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(pickHtml)).toBe(false);
+
+    const appliedHtml = renderToStaticMarkup(
+      createElement(RequestControl, {
+        packId: "pack_music",
+        topInterests: [...COSMO_TOP5],
+        credits: 10,
+        switchState: { active: null, lastDenied: null },
+        appliedNotice: "Music",
+        submitting: false,
+        onAsk: () => {},
+      }),
+    );
+
+    expect(appliedHtml).toContain("Fixture: credits carried over");
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(appliedHtml)).toBe(false);
   });
 });

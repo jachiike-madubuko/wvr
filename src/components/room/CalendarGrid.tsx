@@ -55,9 +55,6 @@ export function CalendarGrid({
     <div className="mx-auto max-w-6xl px-6 py-8">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#58b6fa]">
-            Pacing Dashboard · {className}
-          </p>
           <h2
             className="text-2xl font-bold text-[#f6f1ea]"
             style={{ fontFamily: "var(--font-serif-display)" }}

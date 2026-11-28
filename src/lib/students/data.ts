@@ -4,7 +4,13 @@ import {
   type EquippedLoadout,
 } from "@/lib/collectibles/catalog";
 import { withTeacherDb } from "@/lib/db";
-import type { SwitchRequest } from "@/lib/switch-requests/model";
+import {
+  buildSwitchTimeline,
+  isOpenSwitchStatus,
+  type RequestStatus,
+  type SwitchKind,
+  type SwitchRequest,
+} from "@/lib/switch-requests/model";
 import {
   buildOfflineCoachingPlan,
   type ActionThreadMessage,
@@ -214,31 +220,38 @@ export async function getStudentProfile(
     const switchRes = await client.query<{
       id: string;
       student_id: string;
+      kind: SwitchKind;
       from_pack_id: string;
-      to_pack_id: string;
-      status: "pending" | "approved";
+      to_pack_id: string | null;
+      status: RequestStatus;
       scheduled_for: "next_session" | "next_boundary" | null;
       decided_at: Date | null;
+      applied_at: Date | null;
+      created_at: Date;
     }>(
-      `SELECT id, student_id, from_pack_id, to_pack_id, status, scheduled_for, decided_at
+      `SELECT id, student_id, kind, from_pack_id, to_pack_id, status, scheduled_for, decided_at, applied_at, created_at
          FROM public.student_group_switch_requests
-        WHERE student_id = $1::uuid AND status IN ('pending', 'approved')
-        ORDER BY created_at DESC
-        LIMIT 1`,
+        WHERE student_id = $1::uuid
+        ORDER BY created_at DESC`,
       [studentId],
     );
-    const sr = switchRes.rows[0];
-    const switchRequest: SwitchRequest | null = sr
-      ? {
-          id: sr.id,
-          studentId: sr.student_id,
-          fromPackId: sr.from_pack_id,
-          toPackId: sr.to_pack_id,
-          status: sr.status,
-          scheduledFor: sr.scheduled_for,
-          decidedAt: sr.decided_at ? new Date(sr.decided_at).toISOString() : null,
-        }
-      : null;
+    const switchRows: SwitchRequest[] = switchRes.rows.map((sr) => ({
+      id: sr.id,
+      studentId: sr.student_id,
+      kind: sr.kind,
+      fromPackId: sr.from_pack_id,
+      toPackId: sr.to_pack_id,
+      status: sr.status,
+      scheduledFor: sr.scheduled_for,
+      decidedAt: sr.decided_at ? new Date(sr.decided_at).toISOString() : null,
+      appliedAt: sr.applied_at ? new Date(sr.applied_at).toISOString() : null,
+      createdAt: new Date(sr.created_at).toISOString(),
+    }));
+    const switchRequest =
+      switchRows.find((r) => isOpenSwitchStatus(r.status)) ?? null;
+    const switchTimeline = buildSwitchTimeline(switchRows, {
+      [stu.id]: stu.first_name,
+    });
 
     const checkins: SelCheckIn[] = checkinRes.rows.map((c) => ({
       date: c.checkin_date,
@@ -309,6 +322,7 @@ export async function getStudentProfile(
       packLabel: stu.pack_label ?? "Space",
       equipped,
       switchRequest,
+      switchTimeline,
       wheel,
       checkins,
       events,

@@ -23,7 +23,11 @@ import { StudentAvatarHalo } from "@/components/avatars/StudentAvatar";
 import { nodeLook } from "@/lib/avatars/look";
 import type { EquippedLoadout } from "@/lib/collectibles/catalog";
 import type { RoomPack, RoomStudent } from "@/lib/room/types";
-import { interestForPack, isInTopInterests } from "@/lib/switch-requests/model";
+import {
+  interestForPack,
+  isInTopInterests,
+  type SwitchTimelineEntry,
+} from "@/lib/switch-requests/model";
 import { AlertMark } from "./AlertMark";
 import { GalaxyField } from "./GalaxyField";
 import {
@@ -373,17 +377,21 @@ function EmptyPackDropItem({
 export function GalaxyHome({
   packs,
   students,
+  switchTimeline = [],
   paused = false,
   switchModalOpen = false,
   onMoveStudent,
   onOpenSwitchRequest,
+  onOpenForceSwitch,
 }: {
   packs: RoomPack[];
   students: RoomStudent[];
+  switchTimeline?: SwitchTimelineEntry[];
   paused?: boolean;
   switchModalOpen?: boolean;
   onMoveStudent: (studentId: string, toPackId: string, expectedVersion: number) => void;
   onOpenSwitchRequest?: (student: RoomStudent) => void;
+  onOpenForceSwitch?: (student: RoomStudent) => void;
 }) {
   const fieldRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -392,6 +400,7 @@ export function GalaxyHome({
 
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [openPackId, setOpenPackId] = useState<string | null>(null);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [activeStudentId, setActiveStudentId] = useState<string | null>(null);
   const [pointerDownPackId, setPointerDownPackId] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -568,7 +577,7 @@ export function GalaxyHome({
             Interest Galaxy
           </p>
         </div>
-        <div role="status" aria-atomic="true" className="flex flex-wrap items-center gap-2">
+        <div role="status" aria-atomic="true" className="relative flex flex-wrap items-center gap-2">
           {pendingStudents.map((stu) => (
             <button
               key={stu.id}
@@ -581,6 +590,49 @@ export function GalaxyHome({
               <span>Switch request · {stu.firstName}</span>
             </button>
           ))}
+          {switchTimeline.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                data-testid="switch-timeline-toggle"
+                aria-expanded={timelineOpen}
+                onClick={() => setTimelineOpen((v) => !v)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#58b6fa]"
+              >
+                <span>Switch log ({switchTimeline.length})</span>
+              </button>
+              {timelineOpen && (
+                <div
+                  data-testid="switch-timeline"
+                  className="absolute right-0 top-full z-40 mt-2 w-72 rounded-2xl border border-[#2a344d] bg-[#111625] p-3 text-left shadow-2xl"
+                >
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
+                    Switch timeline
+                  </p>
+                  <ul className="flex max-h-56 flex-col gap-1.5 overflow-y-auto text-xs">
+                    {switchTimeline.map((entry) => (
+                      <li
+                        key={entry.id}
+                        data-timeline-kind={entry.kind}
+                        className="rounded-lg border border-white/10 bg-[#0b0f1a] px-2.5 py-1.5 text-[#cbd5e1]"
+                      >
+                        <span className="font-bold text-[#f6f1ea]">
+                          {entry.studentFirstName}
+                        </span>{" "}
+                        {entry.kind === "teacher_force_started"
+                          ? "· Forced switch started"
+                          : entry.kind === "teacher_force_applied" && entry.destinationPackId
+                            ? `· Picked ${interestForPack(entry.destinationPackId).label} (forced switch)`
+                            : entry.destinationPackId
+                              ? `· Approved switch to ${interestForPack(entry.destinationPackId).label}`
+                              : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -667,9 +719,17 @@ export function GalaxyHome({
           <div className="my-2 text-xs text-slate-300">
             {popover.student.currentLessonTitle ?? "No blocks today"}
           </div>
-          {popover.student.switchRequest?.status === "approved" && (
+          {popover.student.switchRequest?.status === "approved" &&
+            popover.student.switchRequest.toPackId && (
             <div className="mb-2 rounded-xl border border-[#58b6fa]/30 bg-[#58b6fa]/10 px-2.5 py-1.5 text-[11px] text-[#93c5fd]">
               Switch to {interestForPack(popover.student.switchRequest.toPackId).label} scheduled (not applied yet)
+            </div>
+          )}
+          {popover.student.switchRequest?.kind === "teacher_force" && (
+            <div className="mb-2 rounded-xl border border-amber-300/30 bg-amber-400/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+              {popover.student.switchRequest.status === "awaiting_pick"
+                ? "Awaiting student pick at boundary"
+                : "Force switch scheduled — student picks at boundary"}
             </div>
           )}
           <div className="flex flex-col gap-2">
@@ -684,6 +744,20 @@ export function GalaxyHome({
                 className="block w-full rounded-[10px] border border-amber-300/60 bg-amber-400/20 px-3 py-2 text-center text-xs font-bold text-amber-200 hover:bg-amber-400/30"
               >
                 Review switch request
+              </button>
+            )}
+            {!popover.student.switchRequest && onOpenForceSwitch && (
+              <button
+                type="button"
+                data-testid="popover-force-switch"
+                onClick={() => {
+                  const target = popover.student;
+                  setPopover(null);
+                  onOpenForceSwitch(target);
+                }}
+                className="block w-full rounded-[10px] border border-amber-300/45 bg-amber-500/10 px-3 py-2 text-center text-xs font-bold text-amber-200 hover:bg-amber-500/20"
+              >
+                Force switch
               </button>
             )}
             {popover.student.currentPathToken && (

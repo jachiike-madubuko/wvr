@@ -104,8 +104,8 @@ describe("demo seed pipeline (UUIDv5, prod guards, idempotency, safe purge)", ()
       "pack_fashion",
     ] as const;
     const topRows = (
-      await db.query<{ first_name: string; pack_id: string; top_interest_pack_ids: string[] }>(
-        `select s.first_name, m.pack_id, s.top_interest_pack_ids
+      await db.query<{ first_name: string; pack_id: string; top_interest_pack_ids: string[]; switch_credits: number }>(
+        `select s.first_name, m.pack_id, s.top_interest_pack_ids, s.switch_credits
            from public.students s
            join public.group_memberships m on m.student_id = s.id
           where s.is_demo = true
@@ -113,6 +113,9 @@ describe("demo seed pipeline (UUIDv5, prod guards, idempotency, safe purge)", ()
       )
     ).rows;
     expect(topRows).toHaveLength(8);
+    expect(topRows.find((r) => r.first_name === "Cosmo")?.switch_credits).toBe(4);
+    expect(topRows.find((r) => r.first_name === "Astra")?.switch_credits).toBe(10);
+    expect(topRows.find((r) => r.first_name === "Zoe")?.switch_credits).toBe(10);
     const omittedByAll = new Set<string>();
     const rankings = new Set<string>();
     const coreOmitted = new Set<string>();

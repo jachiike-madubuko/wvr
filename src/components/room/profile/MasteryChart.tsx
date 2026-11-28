@@ -116,18 +116,10 @@ export function MasteryChart({
 
   return (
     <div data-testid="mastery-chart">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
-            Performance
-          </p>
-          <h2 className="text-xl font-bold text-[#f6f1ea]">
-            Mastery estimate over time
-          </h2>
-          <p className="text-xs text-[#8892b0]">
-            {`Attempts per block over work time. Red nodes flag ≥${threshold} tries or >${weaverConfig.alerts.overTimeSec}s. Click a red node for an offline 3-step coaching plan.`}
-          </p>
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-[#f6f1ea]">
+          Mastery over time
+        </h2>
 
         <div className="flex flex-wrap gap-2">
           <div className="flex rounded-full bg-white/5 p-1" role="group" aria-label="Time zoom">

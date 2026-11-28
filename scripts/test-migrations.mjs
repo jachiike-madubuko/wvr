@@ -765,6 +765,9 @@ await check("anon get_student_collectibles returns variants, rejects invalid/exp
     if (!Array.isArray(one?.topInterests) || one.topInterests.length !== 5) {
       throw new Error(`expected 5 topInterests from get_student_collectibles, got ${JSON.stringify(one?.topInterests)}`);
     }
+    if (one?.credits !== 4) {
+      throw new Error(`expected default credits=4 from get_student_collectibles, got ${JSON.stringify(one?.credits)}`);
+    }
   });
 });
 
@@ -831,6 +834,20 @@ await check("student_group_switch_requests enforces RLS, one-open-per-student, T
       "student not on this class",
     );
 
+    await refuses(
+      db,
+      "select public.submit_student_switch_request($1, $2, 'pack_animals')",
+      [hash, STUDENT_A],
+      "credits below target",
+    );
+  });
+
+  // Teacher unlocks STUDENT_A credits to 10
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query("update public.students set switch_credits = 10 where id = $1", [STUDENT_A]);
+  });
+
+  await asAnonApp(db, async () => {
     await refuses(
       db,
       "select public.submit_student_switch_request($1, $2, 'pack_fashion')",
@@ -923,6 +940,102 @@ await check("student_group_switch_requests enforces RLS, one-open-per-student, T
   });
 });
 
+await check("teacher_force enforces null destination until boundary pick, blocks overlap, and submit_forced_switch_pick moves student", async () => {
+  const hash = (await db.query("select encode(digest('tok-live', 'sha256'), 'hex') as h")).rows[0].h;
+
+  await asTeacher(db, TEACHER_A, async () => {
+    // Clear STUDENT_A open pending request from previous test
+    await db.query("update public.student_group_switch_requests set status = 'denied', decided_at = now() where student_id = $1 and status = 'pending'", [STUDENT_A]);
+
+    // Invalid force with non-null to_pack_id while scheduled is rejected
+    await refuses(
+      db,
+      `insert into public.student_group_switch_requests (student_id, class_id, kind, from_pack_id, to_pack_id, status, scheduled_for)
+       values ($1, $2, 'teacher_force', 'pack_space', 'pack_animals', 'scheduled', 'next_boundary')`,
+      [STUDENT_A, CLASS_A],
+      "student_group_switch_requests_dest_check",
+    );
+
+    await db.query(
+      `insert into public.student_group_switch_requests (student_id, class_id, kind, from_pack_id, to_pack_id, status, scheduled_for, decided_by_teacher_id, decided_at)
+       values ($1, $2, 'teacher_force', 'pack_space', null, 'scheduled', 'next_boundary', $3, now())`,
+      [STUDENT_A, CLASS_A, TEACHER_A],
+    );
+
+    // Second open force/request is blocked
+    await refusesCode(
+      db,
+      `insert into public.student_group_switch_requests (student_id, class_id, kind, from_pack_id, to_pack_id, status, scheduled_for)
+       values ($1, $2, 'teacher_force', 'pack_space', null, 'scheduled', 'next_boundary')`,
+      [STUDENT_A, CLASS_A],
+      "23505",
+    );
+  });
+
+  // Before boundary: submit_forced_switch_pick is rejected
+  await asAnonApp(db, async () => {
+    await refuses(
+      db,
+      "select public.submit_forced_switch_pick($1, $2, 'pack_music')",
+      [hash, STUDENT_A],
+      "no force awaiting pick",
+    );
+  });
+
+  // Boundary advances scheduled -> awaiting_pick (pack still pack_space)
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query(
+      `update public.student_group_switch_requests set status = 'awaiting_pick'
+        where student_id = $1 and kind = 'teacher_force' and status = 'scheduled'`,
+      [STUDENT_A],
+    );
+  });
+
+  await asAnonApp(db, async () => {
+    await refuses(
+      db,
+      "select public.submit_forced_switch_pick($1, $2, 'pack_music')",
+      [hash, STUDENT_B],
+      "student not on this class",
+    );
+    await refuses(
+      db,
+      "select public.submit_forced_switch_pick($1, $2, 'pack_space')",
+      [hash, STUDENT_A],
+      "already in destination pack",
+    );
+    await refuses(
+      db,
+      "select public.submit_forced_switch_pick($1, $2, 'pack_fashion')",
+      [hash, STUDENT_A],
+      "not in top five",
+    );
+
+    const picked = (
+      await db.query("select public.submit_forced_switch_pick($1, $2, 'pack_music') as r", [hash, STUDENT_A])
+    ).rows[0].r;
+    if (!picked || picked.status !== "applied" || picked.toPackId !== "pack_music" || !picked.appliedAt) {
+      throw new Error(`unexpected submit_forced_switch_pick result: ${JSON.stringify(picked)}`);
+    }
+  });
+
+  // Membership moved to pack_music and credits carried over (still 10)
+  await asTeacher(db, TEACHER_A, async () => {
+    const row = (
+      await db.query(
+        `select m.pack_id, s.switch_credits
+           from public.group_memberships m
+           join public.students s on s.id = m.student_id
+          where m.student_id = $1`,
+        [STUDENT_A],
+      )
+    ).rows[0];
+    if (row?.pack_id !== "pack_music" || row?.switch_credits !== 10) {
+      throw new Error(`unexpected post-pick state: ${JSON.stringify(row)}`);
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 console.log("\n6. Postgres / Neon Security Advisor Equivalents & Demo Seed\n");
 // ---------------------------------------------------------------------------
@@ -935,6 +1048,7 @@ const RPC_ALLOWLIST = new Set([
   "get_student_collectibles",
   "get_student_switch_requests",
   "submit_student_switch_request",
+  "submit_forced_switch_pick",
 ]);
 
 await check("no unlisted security definer function is executable by weavr_app", async () => {

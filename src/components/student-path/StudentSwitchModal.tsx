@@ -76,19 +76,13 @@ export function StudentSwitchModal({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#58b6fa]">
-              Class Roster
-            </p>
             <h2
               id={titleId}
-              className="mt-1 text-2xl font-bold"
+              className="text-2xl font-bold"
               style={{ fontFamily: "var(--font-serif-display)" }}
             >
               Switch student
             </h2>
-            <p className="mt-1 text-xs text-[#8892b0]">
-              Tap your first name to switch without leaving this lesson.
-            </p>
           </div>
           <button
             ref={closeBtnRef}

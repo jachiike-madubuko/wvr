@@ -94,7 +94,7 @@ export function BlockFlip({
   const [activeTab, setActiveTab] = useState<"blocks" | "inventory">("blocks");
   const [completedIds, setCompletedIds] =
     useState<string[]>(initialCompletedIds);
-  const [collectiblesByStudent] = useState<
+  const [collectiblesByStudent, setCollectiblesByStudent] = useState<
     Record<string, StudentCollectiblesBundle>
   >(() => initialCollectiblesByStudent ?? {});
   const [switchRequestsByStudent, setSwitchRequestsByStudent] = useState<
@@ -102,6 +102,8 @@ export function BlockFlip({
   >(() => initialSwitchRequestsByStudent ?? {});
   const [submittingSwitch, setSubmittingSwitch] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
+  const [selectedForcePickId, setSelectedForcePickId] = useState<PackId | null>(null);
+  const [appliedNotice, setAppliedNotice] = useState<string | null>(null);
   const [simBusy, setSimBusy] = useState(false);
   const [simToast, setSimToast] = useState<string | null>(null);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
@@ -272,8 +274,51 @@ export function BlockFlip({
         ...prev,
         [student.id]: { active: data.request!, lastDenied: null },
       }));
+      setAppliedNotice(null);
     } catch {
       setSwitchError("Network error while sending request.");
+    } finally {
+      setSubmittingSwitch(false);
+    }
+  };
+
+  const handleConfirmForcePick = async (toPackId: PackId) => {
+    if (!student || submittingSwitch) return;
+    setSubmittingSwitch(true);
+    setSwitchError(null);
+    try {
+      const res = await fetch(
+        `/api/student-path/${encodeURIComponent(token)}/switch-pick`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ studentId: student.id, toPackId }),
+        },
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        packId?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.packId) {
+        setSwitchError(data.error ?? "Could not save pick.");
+        return;
+      }
+      setCollectiblesByStudent((prev) => {
+        const cur = prev[student.id] ?? { packId: "pack_space", items: [] };
+        return {
+          ...prev,
+          [student.id]: { ...cur, packId: data.packId! },
+        };
+      });
+      setSwitchRequestsByStudent((prev) => ({
+        ...prev,
+        [student.id]: { active: null, lastDenied: null },
+      }));
+      setSelectedForcePickId(null);
+      setAppliedNotice(interestForPack(data.packId).label);
+    } catch {
+      setSwitchError("Network error while saving pick.");
     } finally {
       setSubmittingSwitch(false);
     }
@@ -408,9 +453,6 @@ export function BlockFlip({
           >
             {payload.title ?? "Sunny and her sister on Station Luna"}
           </h1>
-          <p className="mt-2 text-sm text-[#8892b0]">
-            Tap your first name to begin.
-          </p>
           {token === "demo-space-lesson" && (
             <Link
               href="/"
@@ -440,6 +482,8 @@ export function BlockFlip({
                   setStudent(item);
                   setActiveTab("blocks");
                   setSwitchError(null);
+                  setSelectedForcePickId(null);
+                  setAppliedNotice(null);
                 }}
                 className="flex flex-col items-center gap-2.5 rounded-2xl border border-white/15 bg-[#12151f] px-4 py-5 text-lg font-bold text-[#f6f1ea] transition-transform hover:-translate-y-0.5 hover:border-[#58b6fa]"
               >
@@ -489,42 +533,95 @@ export function BlockFlip({
   return (
     <div style={{ background: "var(--student-bg)" }} className="min-h-screen">
       <main
-        className={`mx-auto flex min-h-screen flex-col gap-5 px-4 py-8 text-[#f6f1ea] ${
-          activeTab === "inventory" ? "max-w-[920px]" : "max-w-[760px]"
+        className={`mx-auto flex min-h-screen flex-col gap-3.5 px-4 py-4 text-[#f6f1ea] ${
+          activeTab === "inventory" ? "max-w-[980px]" : "max-w-[760px]"
         }`}
       >
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5">
+        {/* Condensed single-row student header + tabs */}
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-2.5">
+          <div className="flex items-center gap-2.5">
             <div data-testid="student-deck-avatar" className="shrink-0">
               <StudentAvatarHalo
                 seed={student.id}
                 look={nodeLook(student.id)}
                 equipped={studentLoadout}
                 ringColor={studentRingColor}
-                size="md"
+                size="sm"
               />
             </div>
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#58b6fa]">
-                Grade 2 · {currentInterest.label} · {student.firstName}
-              </p>
-              <h1
-                className="mt-1 text-2xl font-bold"
-                style={{ fontFamily: "var(--font-serif-display)" }}
-              >
-                {payload.title ?? "Sunny and her sister on Station Luna"}
-              </h1>
-              <p
-                data-testid="deck-progress"
-                className="mt-1 text-xs text-[#8892b0]"
-              >
-                {doneCount} of {deck.length} done
-              </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold text-[#f6f1ea]">
+                  {student.firstName}
+                </span>
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#58b6fa]">
+                  Grade 2 · {currentInterest.label}
+                </span>
+                <span
+                  data-testid="deck-progress"
+                  className="text-xs text-[#8892b0]"
+                >
+                  {doneCount} of {deck.length} done
+                </span>
+              </div>
+              {activeTab === "blocks" && (
+                <h1
+                  className="truncate text-lg font-bold leading-tight"
+                  style={{ fontFamily: "var(--font-serif-display)" }}
+                >
+                  {payload.title ?? "Sunny and her sister on Station Luna"}
+                </h1>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {showSimulationControls && (
+          <div className="flex flex-wrap items-center gap-2">
+            <nav aria-label="Student views" className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="student-tab-blocks"
+                onClick={() => {
+                  setActiveTab("blocks");
+                  setSwitchError(null);
+                  setSelectedForcePickId(null);
+                  setAppliedNotice(null);
+                }}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  activeTab === "blocks"
+                    ? "bg-[#58b6fa] text-[#08121e]"
+                    : "bg-[#121622] text-[#cbd5e1] hover:text-white"
+                }`}
+              >
+                Blocks
+              </button>
+              <button
+                type="button"
+                data-testid="student-tab-trophy-bag"
+                onClick={() => {
+                  setActiveTab("inventory");
+                  setSwitchError(null);
+                  setSelectedForcePickId(null);
+                }}
+                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  activeTab === "inventory"
+                    ? "bg-[#58b6fa] text-[#08121e]"
+                    : "bg-[#121622] text-[#cbd5e1] hover:text-white"
+                }`}
+              >
+                <span>Trophy Bag</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    activeTab === "inventory"
+                      ? "bg-[#08121e]/15 text-[#08121e]"
+                      : "bg-white/10 text-[#cbd5e1]"
+                  }`}
+                >
+                  {studentBundle.items.length}
+                </span>
+              </button>
+            </nav>
+
+            {showSimulationControls && activeTab === "blocks" && (
               <div
                 className="flex flex-wrap items-center gap-1.5"
                 role="group"
@@ -537,7 +634,7 @@ export function BlockFlip({
                     data-testid={`simulate-${kind}`}
                     disabled={simBusy}
                     onClick={() => void runSimulation(kind)}
-                    className="rounded-full border border-dashed border-white/25 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-[#cbd5e1] transition-colors hover:border-white/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#58b6fa] disabled:opacity-45"
+                    className="rounded-full border border-dashed border-white/25 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold text-[#cbd5e1] transition-colors hover:border-white/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#58b6fa] disabled:opacity-45"
                   >
                     {kind === "fast"
                       ? "Simulate fast student"
@@ -550,7 +647,7 @@ export function BlockFlip({
               <Link
                 href="/"
                 data-testid="demo-back-home"
-                className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10"
+                className="rounded-full border border-white/15 px-3 py-1 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10"
               >
                 ← Home
               </Link>
@@ -565,7 +662,7 @@ export function BlockFlip({
                 setBurst(false);
                 setSwitchModalOpen(true);
               }}
-              className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10"
+              className="rounded-full border border-white/15 px-3 py-1 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10"
             >
               Switch
             </button>
@@ -576,7 +673,7 @@ export function BlockFlip({
           <div
             data-testid="sim-toast"
             role="status"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-[#58b6fa]/40 bg-[#58b6fa]/10 px-4 py-2.5 text-xs text-[#e2e8f0]"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-[#58b6fa]/40 bg-[#58b6fa]/10 px-4 py-2 text-xs text-[#e2e8f0]"
           >
             <span>{simToast}</span>
             <div className="flex items-center gap-2">
@@ -598,63 +695,23 @@ export function BlockFlip({
           </div>
         )}
 
-        {/* Blocks / Trophy Bag Tabs */}
-        <nav
-          aria-label="Student views"
-          className="flex items-center gap-2 border-b border-white/10 pb-2"
-        >
-          <button
-            type="button"
-            data-testid="student-tab-blocks"
-            onClick={() => {
-              setActiveTab("blocks");
-              setSwitchError(null);
-            }}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
-              activeTab === "blocks"
-                ? "bg-[#58b6fa] text-[#08121e]"
-                : "bg-[#121622] text-[#cbd5e1] hover:text-white"
-            }`}
-          >
-            Blocks
-          </button>
-          <button
-            type="button"
-            data-testid="student-tab-trophy-bag"
-            onClick={() => {
-              setActiveTab("inventory");
-              setSwitchError(null);
-            }}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
-              activeTab === "inventory"
-                ? "bg-[#58b6fa] text-[#08121e]"
-                : "bg-[#121622] text-[#cbd5e1] hover:text-white"
-            }`}
-          >
-            <span>Trophy Bag</span>
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                activeTab === "inventory"
-                  ? "bg-[#08121e]/15 text-[#08121e]"
-                  : "bg-white/10 text-[#cbd5e1]"
-              }`}
-            >
-              {studentBundle.items.length}
-            </span>
-          </button>
-        </nav>
-
         {activeTab === "inventory" ? (
           <TrophyBagPanel
             studentId={student.id}
             firstName={student.firstName}
             packId={studentBundle.packId}
             topInterests={studentBundle.topInterests}
+            credits={studentBundle.credits ?? 4}
             records={studentBundle.items}
             switchState={studentSwitchState}
+            selectedPickId={selectedForcePickId}
+            appliedNotice={appliedNotice}
             submittingSwitch={submittingSwitch}
             switchError={switchError}
             onAskSwitch={(toPackId) => void handleAskSwitch(toPackId)}
+            onSelectPick={(toPackId) => setSelectedForcePickId(toPackId)}
+            onConfirmPick={(toPackId) => void handleConfirmForcePick(toPackId)}
+            onCancelPick={() => setSelectedForcePickId(null)}
           />
         ) : (
           <div

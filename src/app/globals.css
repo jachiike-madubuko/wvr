@@ -455,3 +455,29 @@ body {
     radial-gradient(circle at 78% 28%, rgba(253, 224, 71, 0.5) 0%, transparent 45%),
     linear-gradient(135deg, #9d174d 0%, #e11d48 55%, #f472b6 100%);
 }
+
+/* Clearly non-pressable locked Top-5 card (high-contrast solid chip sits on top) */
+.wv-card-locked {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(17, 24, 39, 0.96));
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+  cursor: default;
+}
+
+.wv-credit-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+}
+.wv-credit-progress::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+}
+.wv-credit-progress::-webkit-progress-value {
+  background: #48e29a;
+  border-radius: 999px;
+}
+.wv-credit-progress::-moz-progress-bar {
+  background: #48e29a;
+  border-radius: 999px;
+}

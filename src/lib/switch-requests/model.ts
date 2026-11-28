@@ -56,8 +56,18 @@ export const DEFAULT_TOP_INTERESTS: readonly PackId[] = [
   "pack_music",
 ];
 
+/** Fixture credit target (OQ-1 open; never treat as decided product rule). */
+export const CREDIT_TARGET_FIXTURE = 10;
+
+export const FORBIDDEN_STUDENT_COPY_RE =
+  /\b(?:non-adjacent|adjacent|not next to|galaxy map|ready to travel|travel)\b/i;
+
 export function interestForPack(packId: string): InterestNode {
   return INTEREST_RING[packId as PackId] ?? INTEREST_RING.pack_space;
+}
+
+export function denyCopyForPack(packId: string): string {
+  return `Your teacher said not now. You are still on ${interestForPack(packId).label}. You can ask again.`;
 }
 
 export function normalizeTopInterests(
@@ -97,17 +107,38 @@ export function switchOptionsForStudent(
   };
 }
 
-export type RequestStatus = "pending" | "approved" | "denied" | "applied";
+export type SwitchKind = "student_request" | "teacher_force";
+
+export type RequestStatus =
+  | "pending"
+  | "approved"
+  | "scheduled"
+  | "awaiting_pick"
+  | "denied"
+  | "applied";
+
+export const OPEN_SWITCH_STATUSES: readonly RequestStatus[] = [
+  "pending",
+  "approved",
+  "scheduled",
+  "awaiting_pick",
+];
+
+export function isOpenSwitchStatus(status: string): boolean {
+  return (OPEN_SWITCH_STATUSES as readonly string[]).includes(status);
+}
 
 export type SwitchRequest = {
   id: string;
   studentId: string;
+  kind?: SwitchKind;
   fromPackId: string;
-  toPackId: string;
+  toPackId: string | null;
   status: RequestStatus;
-  /** Matches live DB column value (`next_session` or `next_boundary`). OQ-13 still open. */
+  /** Matches live DB column value (`next_session` or `next_boundary`). OQ-5/OQ-13 still open. */
   scheduledFor: "next_session" | "next_boundary" | null;
   decidedAt: string | null;
+  appliedAt?: string | null;
   createdAt?: string;
 };
 
@@ -116,13 +147,25 @@ export type StudentSwitchState = {
   lastDenied: SwitchRequest | null;
 };
 
+export type SwitchTimelineEntry = {
+  id: string;
+  kind: "student_request_approved" | "teacher_force_started" | "teacher_force_applied";
+  studentId: string;
+  studentFirstName: string;
+  destinationPackId: string | null;
+  at: string;
+};
+
 export function canRequest(
   fromPackId: string,
   toPackId: string,
   topInterests: readonly string[],
   current: SwitchRequest | null,
+  credits: number = CREDIT_TARGET_FIXTURE,
+  target: number = CREDIT_TARGET_FIXTURE,
 ): boolean {
-  if (current?.status === "pending" || current?.status === "approved") {
+  if (credits < target) return false;
+  if (current && isOpenSwitchStatus(current.status)) {
     return false;
   }
   if (fromPackId === toPackId) {
@@ -137,13 +180,16 @@ export function submitRequest(
   toPackId: string,
   topInterests: readonly string[],
   current: SwitchRequest | null,
+  credits: number = CREDIT_TARGET_FIXTURE,
+  target: number = CREDIT_TARGET_FIXTURE,
 ): SwitchRequest {
-  if (!canRequest(fromPackId, toPackId, topInterests, current)) {
+  if (!canRequest(fromPackId, toPackId, topInterests, current, credits, target)) {
     throw new Error("request not allowed");
   }
   return {
     id: crypto.randomUUID(),
     studentId,
+    kind: "student_request",
     fromPackId,
     toPackId,
     status: "pending",
@@ -179,11 +225,124 @@ export function applyApproved(request: SwitchRequest): {
   request: SwitchRequest;
   packId: string;
 } {
-  if (request.status !== "approved") throw new Error("nothing scheduled");
+  if (request.status !== "approved" || !request.toPackId) {
+    throw new Error("nothing scheduled");
+  }
   return {
     request: { ...request, status: "applied", scheduledFor: null },
     packId: request.toPackId,
   };
+}
+
+export function startForce(
+  studentId: string,
+  fromPackId: string,
+  current: SwitchRequest | null,
+): SwitchRequest {
+  if (current && isOpenSwitchStatus(current.status)) {
+    throw new Error("open switch already exists");
+  }
+  return {
+    id: crypto.randomUUID(),
+    studentId,
+    kind: "teacher_force",
+    fromPackId,
+    toPackId: null,
+    status: "scheduled",
+    scheduledFor: "next_boundary",
+    decidedAt: new Date().toISOString(),
+  };
+}
+
+export function advanceBoundary(request: SwitchRequest):
+  | { kind: "applied"; request: SwitchRequest; packId: string }
+  | { kind: "awaiting_pick"; request: SwitchRequest } {
+  const kind = request.kind ?? "student_request";
+  if (kind === "student_request" && request.status === "approved" && request.toPackId) {
+    return {
+      kind: "applied",
+      request: { ...request, status: "applied", scheduledFor: null },
+      packId: request.toPackId,
+    };
+  }
+  if (kind === "teacher_force" && request.status === "scheduled") {
+    return {
+      kind: "awaiting_pick",
+      request: { ...request, status: "awaiting_pick", toPackId: null },
+    };
+  }
+  throw new Error("nothing scheduled");
+}
+
+export function pickForcedDestination(
+  request: SwitchRequest,
+  toPackId: string,
+  topInterests: readonly string[],
+  at: string,
+): { request: SwitchRequest; packId: string } {
+  if (request.kind !== "teacher_force" || request.status !== "awaiting_pick") {
+    throw new Error("no force awaiting pick");
+  }
+  if (toPackId === request.fromPackId) {
+    throw new Error("already in destination pack");
+  }
+  if (!isInTopInterests(toPackId, topInterests)) {
+    throw new Error("destination pack is not in top five interests");
+  }
+  return {
+    request: {
+      ...request,
+      toPackId,
+      status: "applied",
+      scheduledFor: null,
+      appliedAt: at,
+    },
+    packId: toPackId,
+  };
+}
+
+export function buildSwitchTimeline(
+  records: readonly SwitchRequest[],
+  firstNameByStudentId: Readonly<Record<string, string>>,
+): SwitchTimelineEntry[] {
+  const entries: SwitchTimelineEntry[] = [];
+  for (const r of records) {
+    const firstName = firstNameByStudentId[r.studentId] ?? "Student";
+    const kind = r.kind ?? "student_request";
+    if (kind === "student_request") {
+      if ((r.status === "approved" || r.status === "applied") && r.toPackId) {
+        entries.push({
+          id: `${r.id}:approved`,
+          kind: "student_request_approved",
+          studentId: r.studentId,
+          studentFirstName: firstName,
+          destinationPackId: r.toPackId,
+          at: r.decidedAt ?? r.createdAt ?? "",
+        });
+      }
+      continue;
+    }
+
+    entries.push({
+      id: `${r.id}:force_started`,
+      kind: "teacher_force_started",
+      studentId: r.studentId,
+      studentFirstName: firstName,
+      destinationPackId: null,
+      at: r.createdAt ?? r.decidedAt ?? "",
+    });
+    if (r.status === "applied" && r.toPackId) {
+      entries.push({
+        id: `${r.id}:force_applied`,
+        kind: "teacher_force_applied",
+        studentId: r.studentId,
+        studentFirstName: firstName,
+        destinationPackId: r.toPackId,
+        at: r.appliedAt ?? r.createdAt ?? "",
+      });
+    }
+  }
+  return entries.sort((a, b) => b.at.localeCompare(a.at));
 }
 
 const UUID_RE =
@@ -211,6 +370,31 @@ export function validateSwitchSubmitPayload(
     ok: true,
     data: { studentId: raw.studentId, toPackId: raw.toPackId as PackId },
   };
+}
+
+export function validateForceSwitchPayload(
+  input: unknown,
+): { ok: true; data: { studentId: string } } | { ok: false; error: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { ok: false, error: "Invalid request body" };
+  }
+  const raw = input as Record<string, unknown>;
+  const keys = Object.keys(raw);
+  if (keys.length !== 1 || keys[0] !== "studentId") {
+    return { ok: false, error: "Unexpected fields in force payload" };
+  }
+  if (typeof raw.studentId !== "string" || !UUID_RE.test(raw.studentId)) {
+    return { ok: false, error: "Invalid studentId" };
+  }
+  return { ok: true, data: { studentId: raw.studentId } };
+}
+
+export function validateForcePickPayload(
+  input: unknown,
+):
+  | { ok: true; data: { studentId: string; toPackId: PackId } }
+  | { ok: false; error: string } {
+  return validateSwitchSubmitPayload(input);
 }
 
 export function validateSwitchDecisionPayload(
@@ -248,6 +432,12 @@ export function classifySwitchError(err: unknown): {
   }
   if (code === "40001") {
     return { status: 409, body: { error: "VERSION_CONFLICT" } };
+  }
+  if (message.includes("credits below target")) {
+    return { status: 400, body: { error: "CREDITS_BELOW_TARGET" } };
+  }
+  if (message.includes("no force awaiting pick")) {
+    return { status: 409, body: { error: "NO_FORCE_AWAITING_PICK" } };
   }
   if (message.includes("not in top five")) {
     return { status: 400, body: { error: "NOT_IN_TOP_FIVE" } };

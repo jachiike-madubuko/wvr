@@ -15,7 +15,11 @@ import {
 import { withTeacherDb } from "@/lib/db";
 import { isDemoProfile, type DemoProfile } from "@/lib/demo/seed";
 import {
+  buildSwitchTimeline,
+  isOpenSwitchStatus,
   normalizeTopInterests,
+  type RequestStatus,
+  type SwitchKind,
   type SwitchRequest,
 } from "@/lib/switch-requests/model";
 import {
@@ -201,10 +205,11 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
       first_name: string;
       pack_id: string | null;
       top_interest_pack_ids: string[] | null;
+      switch_credits: number;
       version: number;
       is_demo: boolean;
     }>(
-      `SELECT s.id, s.first_name, m.pack_id, s.top_interest_pack_ids, COALESCE(m.version, 0) AS version, s.is_demo
+      `SELECT s.id, s.first_name, m.pack_id, s.top_interest_pack_ids, s.switch_credits, COALESCE(m.version, 0) AS version, s.is_demo
          FROM public.students s
          LEFT JOIN public.group_memberships m ON m.student_id = s.id
         WHERE s.class_id = $1
@@ -329,33 +334,41 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
     const switchRes = await client.query<{
       id: string;
       student_id: string;
+      kind: SwitchKind;
       from_pack_id: string;
-      to_pack_id: string;
-      status: "pending" | "approved";
+      to_pack_id: string | null;
+      status: RequestStatus;
       scheduled_for: "next_session" | "next_boundary" | null;
       decided_at: Date | null;
+      applied_at: Date | null;
       created_at: Date;
     }>(
-      `SELECT id, student_id, from_pack_id, to_pack_id, status, scheduled_for, decided_at, created_at
+      `SELECT id, student_id, kind, from_pack_id, to_pack_id, status, scheduled_for, decided_at, applied_at, created_at
          FROM public.student_group_switch_requests
-        WHERE class_id = $1 AND status IN ('pending', 'approved')
+        WHERE class_id = $1
         ORDER BY created_at DESC`,
       [cls.id],
     );
 
+    const allSwitchRows: SwitchRequest[] = switchRes.rows.map((r) => ({
+      id: r.id,
+      studentId: r.student_id,
+      kind: r.kind,
+      fromPackId: r.from_pack_id,
+      toPackId: r.to_pack_id,
+      status: r.status,
+      scheduledFor: r.scheduled_for,
+      decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+      appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
+      createdAt: new Date(r.created_at).toISOString(),
+    }));
+
     const switchByStudent = new Map<string, SwitchRequest>();
-    for (const r of switchRes.rows) {
-      if (switchByStudent.has(r.student_id)) continue;
-      switchByStudent.set(r.student_id, {
-        id: r.id,
-        studentId: r.student_id,
-        fromPackId: r.from_pack_id,
-        toPackId: r.to_pack_id,
-        status: r.status,
-        scheduledFor: r.scheduled_for,
-        decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
-        createdAt: new Date(r.created_at).toISOString(),
-      });
+    for (const req of allSwitchRows) {
+      if (!isOpenSwitchStatus(req.status)) continue;
+      if (!switchByStudent.has(req.studentId)) {
+        switchByStudent.set(req.studentId, req);
+      }
     }
 
     const baseStudents = studentsRes.rows.map((s) => ({
@@ -363,6 +376,7 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
       firstName: s.first_name,
       packId: s.pack_id ?? packs[0]?.id ?? "pack_space",
       topInterests: normalizeTopInterests(s.top_interest_pack_ids),
+      switchCredits: Number(s.switch_credits ?? 4),
       version: Number(s.version),
       isDemo: Boolean(s.is_demo),
     }));
@@ -517,6 +531,11 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
     const demoStudentCount = students.filter((s) => s.isDemo).length;
     const realStudentCount = students.length - demoStudentCount;
 
+    const firstNameByStudentId = Object.fromEntries(
+      students.map((s) => [s.id, s.firstName]),
+    );
+    const switchTimeline = buildSwitchTimeline(allSwitchRows, firstNameByStudentId);
+
     return {
       classId: cls.id,
       className: cls.name,
@@ -529,6 +548,7 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
       students,
       blocks,
       sessions,
+      switchTimeline,
     };
   });
 }
@@ -552,11 +572,14 @@ export async function decideSwitchRequest(args: {
     const res = await client.query<{
       id: string;
       student_id: string;
+      kind: SwitchKind;
       from_pack_id: string;
-      to_pack_id: string;
+      to_pack_id: string | null;
       status: "approved" | "denied";
       scheduled_for: "next_session" | "next_boundary" | null;
       decided_at: Date | null;
+      applied_at: Date | null;
+      created_at: Date;
     }>(
       `UPDATE public.student_group_switch_requests
           SET status = $2,
@@ -564,8 +587,9 @@ export async function decideSwitchRequest(args: {
               decided_by_teacher_id = public.current_teacher_id(),
               decided_at = now()
         WHERE id = $1::uuid
+          AND kind = 'student_request'
           AND status = 'pending'
-        RETURNING id, student_id, from_pack_id, to_pack_id, status, scheduled_for, decided_at`,
+        RETURNING id, student_id, kind, from_pack_id, to_pack_id, status, scheduled_for, decided_at, applied_at, created_at`,
       [args.requestId, args.decision],
     );
     const r = res.rows[0];
@@ -573,11 +597,72 @@ export async function decideSwitchRequest(args: {
     return {
       id: r.id,
       studentId: r.student_id,
+      kind: r.kind,
       fromPackId: r.from_pack_id,
       toPackId: r.to_pack_id,
       status: r.status,
       scheduledFor: r.scheduled_for,
       decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+      appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
+      createdAt: new Date(r.created_at).toISOString(),
+    };
+  });
+}
+
+export async function forceStudentSwitch(
+  studentId: string,
+): Promise<SwitchRequest | null> {
+  if (!UUID_RE.test(studentId)) return null;
+  return withTeacherDb(async (client) => {
+    const stuRes = await client.query<{
+      class_id: string;
+      pack_id: string | null;
+      is_demo: boolean;
+    }>(
+      `SELECT s.class_id, m.pack_id, s.is_demo
+         FROM public.students s
+         LEFT JOIN public.group_memberships m ON m.student_id = s.id
+        WHERE s.id = $1::uuid`,
+      [studentId],
+    );
+    const stu = stuRes.rows[0];
+    if (!stu) return null;
+
+    const ins = await client.query<{
+      id: string;
+      student_id: string;
+      kind: SwitchKind;
+      from_pack_id: string;
+      to_pack_id: string | null;
+      status: RequestStatus;
+      scheduled_for: "next_session" | "next_boundary" | null;
+      decided_at: Date | null;
+      applied_at: Date | null;
+      created_at: Date;
+    }>(
+      `INSERT INTO public.student_group_switch_requests (
+         student_id, class_id, kind, from_pack_id, to_pack_id, status, scheduled_for,
+         decided_by_teacher_id, decided_at, is_demo
+       ) VALUES (
+         $1::uuid, $2::uuid, 'teacher_force', $3, NULL, 'scheduled', 'next_boundary',
+         public.current_teacher_id(), now(), $4
+       )
+       RETURNING id, student_id, kind, from_pack_id, to_pack_id, status, scheduled_for, decided_at, applied_at, created_at`,
+      [studentId, stu.class_id, stu.pack_id ?? "pack_space", stu.is_demo],
+    );
+    const r = ins.rows[0];
+    if (!r) return null;
+    return {
+      id: r.id,
+      studentId: r.student_id,
+      kind: r.kind,
+      fromPackId: r.from_pack_id,
+      toPackId: r.to_pack_id,
+      status: r.status,
+      scheduledFor: r.scheduled_for,
+      decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+      appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
+      createdAt: new Date(r.created_at).toISOString(),
     };
   });
 }
@@ -593,23 +678,66 @@ export async function applyScheduledSwitchRequests(args?: {
       await client.query<{
         id: string;
         student_id: string;
+        kind: SwitchKind;
         from_pack_id: string;
-        to_pack_id: string;
+        to_pack_id: string | null;
+        status: RequestStatus;
         version: number;
       }>(
-        `SELECT r.id, r.student_id, r.from_pack_id, r.to_pack_id,
+        `SELECT r.id, r.student_id, r.kind, r.from_pack_id, r.to_pack_id, r.status,
                 COALESCE(m.version, 0) AS version
            FROM public.student_group_switch_requests r
            LEFT JOIN public.group_memberships m ON m.student_id = r.student_id
-          WHERE r.status = 'approved'
+          WHERE (
+            (r.kind = 'student_request' AND r.status = 'approved')
+            OR (r.kind = 'teacher_force' AND r.status = 'scheduled')
+          )
             AND ($1::uuid IS NULL OR r.student_id = $1::uuid)
           FOR UPDATE OF r`,
         [args?.studentId ?? null],
       )
     ).rows;
 
-    const applied: SwitchRequest[] = [];
+    const updated: SwitchRequest[] = [];
     for (const row of rows) {
+      if (row.kind === "teacher_force") {
+        const upd = await client.query<{
+          id: string;
+          student_id: string;
+          kind: SwitchKind;
+          from_pack_id: string;
+          to_pack_id: string | null;
+          status: RequestStatus;
+          scheduled_for: "next_session" | "next_boundary" | null;
+          decided_at: Date | null;
+          applied_at: Date | null;
+          created_at: Date;
+        }>(
+          `UPDATE public.student_group_switch_requests
+              SET status = 'awaiting_pick'
+            WHERE id = $1::uuid
+            RETURNING id, student_id, kind, from_pack_id, to_pack_id, status, scheduled_for, decided_at, applied_at, created_at`,
+          [row.id],
+        );
+        const r = upd.rows[0];
+        if (r) {
+          updated.push({
+            id: r.id,
+            studentId: r.student_id,
+            kind: r.kind,
+            fromPackId: r.from_pack_id,
+            toPackId: r.to_pack_id,
+            status: r.status,
+            scheduledFor: r.scheduled_for,
+            decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+            appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
+            createdAt: new Date(r.created_at).toISOString(),
+          });
+        }
+        continue;
+      }
+
+      if (!row.to_pack_id) continue;
       await client.query(
         `SELECT public.move_student_group($1::uuid, $2::text, $3::integer)`,
         [row.student_id, row.to_pack_id, Number(row.version)],
@@ -617,31 +745,37 @@ export async function applyScheduledSwitchRequests(args?: {
       const upd = await client.query<{
         id: string;
         student_id: string;
+        kind: SwitchKind;
         from_pack_id: string;
-        to_pack_id: string;
+        to_pack_id: string | null;
         decided_at: Date | null;
+        applied_at: Date | null;
+        created_at: Date;
       }>(
         `UPDATE public.student_group_switch_requests
             SET status = 'applied',
                 scheduled_for = NULL,
                 applied_at = now()
           WHERE id = $1::uuid
-          RETURNING id, student_id, from_pack_id, to_pack_id, decided_at`,
+          RETURNING id, student_id, kind, from_pack_id, to_pack_id, decided_at, applied_at, created_at`,
         [row.id],
       );
       const r = upd.rows[0];
       if (r) {
-        applied.push({
+        updated.push({
           id: r.id,
           studentId: r.student_id,
+          kind: r.kind,
           fromPackId: r.from_pack_id,
           toPackId: r.to_pack_id,
           status: "applied",
           scheduledFor: null,
           decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+          appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
+          createdAt: new Date(r.created_at).toISOString(),
         });
       }
     }
-    return applied;
+    return updated;
   });
 }

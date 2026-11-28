@@ -215,6 +215,7 @@ type StudentSpec = {
   firstName: string; // First-name-only invariant!
   sortKey: number;
   packId: string;
+  switchCredits: number;
   topInterests: readonly [PackId, PackId, PackId, PackId, PackId];
   blockMs: Record<string, number>;
   completedBlockIds: string[];
@@ -238,6 +239,7 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     firstName: "Nebula",
     sortKey: 0,
     packId: "pack_space",
+    switchCredits: 2,
     topInterests: ["pack_space", "pack_music", "pack_animals", "pack_video_games", "pack_fashion"],
     completedBlockIds: ["hook"],
     blockMs: { hook: 90_000, math: 420_000 },
@@ -296,6 +298,7 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     firstName: "Maya",
     sortKey: 1,
     packId: "pack_space",
+    switchCredits: 5,
     topInterests: ["pack_fashion", "pack_space", "pack_cooking", "pack_music", "pack_video_games"],
     completedBlockIds: ["hook", "ela", "science", "art"],
     blockMs: { hook: 95_000, math: 240_000, ela: 165_000, science: 65_000, art: 70_000 },
@@ -336,6 +339,7 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     firstName: "Cosmo",
     sortKey: 2,
     packId: "pack_space",
+    switchCredits: 4,
     topInterests: ["pack_space", "pack_animals", "pack_cooking", "pack_music", "pack_fashion"],
     completedBlockIds: ["hook", "math", "ela"],
     blockMs: { hook: 120_000, math: 185_000, ela: 195_000 },
@@ -432,6 +436,7 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     firstName: "Astra",
     sortKey: 3,
     packId: "pack_space",
+    switchCredits: 10,
     topInterests: ["pack_space", "pack_video_games", "pack_animals", "pack_cooking", "pack_music"],
     completedBlockIds: [
       "hook",
@@ -498,6 +503,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
     firstName: "Pulsar",
     sortKey: 4,
     packId: "pack_animals",
+    switchCredits: 3,
     topInterests: ["pack_animals", "pack_cooking", "pack_fashion", "pack_music", "pack_video_games"],
     completedBlockIds: ["hook"],
     blockMs: { hook: 100_000, math: 390_000 },
@@ -539,6 +545,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
     firstName: "Leo",
     sortKey: 5,
     packId: "pack_cooking",
+    switchCredits: 7,
     topInterests: ["pack_video_games", "pack_cooking", "pack_space", "pack_animals", "pack_fashion"],
     completedBlockIds: ["hook", "math", "ela"],
     blockMs: { hook: 80_000, math: 150_000, ela: 60_000 },
@@ -581,6 +588,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
     firstName: "Zoe",
     sortKey: 6,
     packId: "pack_video_games",
+    switchCredits: 10,
     topInterests: ["pack_video_games", "pack_music", "pack_space", "pack_animals", "pack_fashion"],
     completedBlockIds: [
       "hook",
@@ -630,6 +638,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
     firstName: "Noah",
     sortKey: 7,
     packId: "pack_music",
+    switchCredits: 6,
     topInterests: ["pack_animals", "pack_space", "pack_music", "pack_video_games", "pack_cooking"],
     completedBlockIds: ["hook", "math", "ela", "art"],
     blockMs: { hook: 110_000, math: 170_000, ela: 160_000, social_studies: 270_000, art: 55_000 },
@@ -1113,13 +1122,15 @@ export async function seedDemoProfile(
   const rosterIds = roster.map((s) => s.id);
 
   await client.query(
-    `INSERT INTO public.students (id, class_id, first_name, sort_key, top_interest_pack_ids, is_demo)
-     SELECT u.id, $1::uuid, u.first_name, u.sort_key, string_to_array(u.top_csv, ','), true
-     FROM unnest($2::uuid[], $3::text[], $4::int[], $5::text[]) AS u(id, first_name, sort_key, top_csv)
+    `INSERT INTO public.students (id, class_id, first_name, sort_key, top_interest_pack_ids, switch_credits, is_demo)
+     SELECT u.id, $1::uuid, u.first_name, u.sort_key, string_to_array(u.top_csv, ','), u.switch_credits, true
+     FROM unnest($2::uuid[], $3::text[], $4::int[], $5::text[], $6::int[])
+       AS u(id, first_name, sort_key, top_csv, switch_credits)
      ON CONFLICT (id) DO UPDATE
        SET first_name = excluded.first_name,
            sort_key = excluded.sort_key,
            top_interest_pack_ids = excluded.top_interest_pack_ids,
+           switch_credits = excluded.switch_credits,
            is_demo = true`,
     [
       classId,
@@ -1127,6 +1138,7 @@ export async function seedDemoProfile(
       roster.map((s) => s.firstName),
       roster.map((s) => s.sortKey),
       roster.map((s) => s.topInterests.join(",")),
+      roster.map((s) => s.switchCredits),
     ],
   );
 

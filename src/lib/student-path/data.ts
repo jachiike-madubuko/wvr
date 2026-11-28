@@ -16,6 +16,7 @@ export type StudentRosterItem = {
 export type StudentCollectiblesBundle = {
   packId: string;
   topInterests?: PackId[];
+  credits?: number;
   items: StudentCollectibleRecord[];
 };
 
@@ -111,6 +112,24 @@ export async function submitStudentSwitchRequest(args: {
   return withAnonDb(async (client) => {
     const res = await client.query<{ req: SwitchRequest | null }>(
       `SELECT public.submit_student_switch_request($1, $2::uuid, $3) AS req`,
+      [tokenHash, args.studentId, args.toPackId],
+    );
+    return res.rows[0]?.req ?? null;
+  });
+}
+
+export async function submitForcedSwitchPick(args: {
+  plainToken: string;
+  studentId: string;
+  toPackId: PackId;
+}): Promise<SwitchRequest | null> {
+  const trimmed = args.plainToken.trim();
+  if (!trimmed || !UUID_RE.test(args.studentId)) return null;
+  const tokenHash = hashStudentToken(trimmed);
+
+  return withAnonDb(async (client) => {
+    const res = await client.query<{ req: SwitchRequest | null }>(
+      `SELECT public.submit_forced_switch_pick($1, $2::uuid, $3) AS req`,
       [tokenHash, args.studentId, args.toPackId],
     );
     return res.rows[0]?.req ?? null;

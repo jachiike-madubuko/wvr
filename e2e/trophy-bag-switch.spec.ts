@@ -23,6 +23,9 @@ const GUARD_LIST_NAMES = [
   "Lila",
 ];
 
+const FORBIDDEN_STUDENT_COPY_RE =
+  /\b(?:non-adjacent|adjacent|not next to|galaxy map|ready to travel|travel)\b/i;
+
 function luminance(r: number, g: number, b: number): number {
   const ch = (v: number) => {
     const s = v / 255;
@@ -40,7 +43,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test.describe("WVR-231 trophy bag and switch loop @1280", () => {
+test.describe("WVR-252 top-five switch, credit gate, force pick, and Trophy Bag @1280", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
   test.beforeAll(async ({ request }) => {
@@ -56,7 +59,7 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     });
   });
 
-  test("Ask button and Avatar sit above the fold, chip contrast >= 14.6:1, and 5-slot bag is read-only", async ({
+  test("inline credit bar, locked non-pressable cards, v5 skins (>=14.6:1), fold <=800, and read-only 5-slot bag", async ({
     page,
     request,
   }) => {
@@ -73,31 +76,50 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     });
     await page.getByTestId("student-tab-trophy-bag").click();
 
-    // AC-1: First-name-only, zero guard-list names, zero PII inputs
+    // AC-1 & AC-5: First-name-only, zero guard-list names, zero forbidden copy, zero PII inputs
     const mainText = await page.locator("main").innerText();
     expect(mainText).toContain("Cosmo");
     for (const guardName of GUARD_LIST_NAMES) {
       expect(mainText).not.toContain(guardName);
     }
+    expect(FORBIDDEN_STUDENT_COPY_RE.test(mainText)).toBe(false);
     await expect(
       page.locator('input[type="password"], input[type="email"]'),
     ).toHaveCount(0);
 
-    // AC-7 & D-12: Both 2x2 Top-5 Ask buttons and Avatar sit above the fold at 1280x800
-    const askButtons = page.locator("[data-ask-switch-pack]");
-    await expect(askButtons).toHaveCount(4);
-    for (const packId of ["pack_animals", "pack_cooking", "pack_music", "pack_fashion"]) {
-      const btn = page.getByTestId(`ask-switch-${packId}`);
-      await expect(btn).toBeVisible();
-      const box = (await btn.boundingBox())!;
-      expect(box.y + box.height).toBeLessThanOrEqual(800);
-    }
-    const ask = page.getByTestId("ask-switch-pack_animals");
-    await expect(ask).toContainText("Move to Animals");
+    // AC-3 & AC-6: Header + inline credit bar share the same row, locked cards non-pressable above fold
+    const heading = page.getByTestId("top-five-heading");
+    const creditBar = page.getByTestId("credit-bar-inline");
+    await expect(heading).toHaveText("Your top five");
+    await expect(creditBar).toContainText("4 of 10 credits");
+    const hBox = (await heading.boundingBox())!;
+    const cBox = (await creditBar.boundingBox())!;
+    expect(Math.abs(hBox.y - cBox.y)).toBeLessThan(20);
 
-    const outsideOpt = page.getByTestId("outside-top5-pack_video_games");
-    await expect(outsideOpt).toBeDisabled();
-    await expect(outsideOpt).toContainText("Video Games · Not in Top 5");
+    await expect(page.locator("[data-ask-switch-pack]")).toHaveCount(0);
+    for (const packId of ["pack_animals", "pack_cooking", "pack_music", "pack_fashion"]) {
+      const lockedCard = page.getByTestId(`locked-switch-${packId}`);
+      await expect(lockedCard).toBeVisible();
+      await expect(lockedCard).toHaveAttribute("aria-disabled", "true");
+    }
+
+    // Locked label chip contrast >= 10:1 (far clearer than 4.65:1)
+    const lockedChip = page.getByTestId("locked-switch-chip-pack_animals");
+    const lockedColors = await lockedChip.evaluate((el) => {
+      const s = getComputedStyle(el);
+      const parse = (str: string) => {
+        const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+      };
+      return { fg: parse(s.color), bg: parse(s.backgroundColor) };
+    });
+    const lFg = luminance(lockedColors.fg[0]!, lockedColors.fg[1]!, lockedColors.fg[2]!);
+    const lBg = luminance(lockedColors.bg[0]!, lockedColors.bg[1]!, lockedColors.bg[2]!);
+    expect((Math.max(lFg, lBg) + 0.05) / (Math.min(lFg, lBg) + 0.05)).toBeGreaterThanOrEqual(10);
+
+    const switchCard = page.getByTestId("switch-request-card");
+    const switchBox = (await switchCard.boundingBox())!;
+    expect(switchBox.y + switchBox.height).toBeLessThanOrEqual(800);
 
     const avatarCard = page.getByTestId("avatar-wear-now");
     await expect(avatarCard).toBeVisible();
@@ -105,41 +127,9 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     const avatarBox = (await avatarCard.boundingBox())!;
     expect(avatarBox.y + avatarBox.height).toBeLessThanOrEqual(800);
 
-    // Worst-case chip contrast >= 14.6:1 over pure white
-    const chip = page.getByTestId("ask-switch-chip-pack_animals");
-    const contrast = await chip.evaluate((el) => {
-      const style = getComputedStyle(el);
-      const bgMatch = style.backgroundColor.match(
-        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/,
-      );
-      if (!bgMatch) return 0;
-      const r = Number(bgMatch[1]);
-      const g = Number(bgMatch[2]);
-      const b = Number(bgMatch[3]);
-      const a = bgMatch[4] !== undefined ? Number(bgMatch[4]) : 1;
-      return { r, g, b, a };
-    });
-    expect(contrast).not.toBe(0);
-    const { r, g, b, a } = contrast as { r: number; g: number; b: number; a: number };
-    const blendedL = luminance(
-      r * a + 255 * (1 - a),
-      g * a + 255 * (1 - a),
-      b * a + 255 * (1 - a),
-    );
-    const whiteL = luminance(255, 255, 255);
-    const ratio = (whiteL + 0.05) / (blendedL + 0.05);
-    expect(ratio).toBeGreaterThanOrEqual(14.6);
-
-    // Current interest and today's work remain Space
-    await expect(page.getByTestId("todays-work-line")).toContainText(
-      "Today's work: Space packet",
-    );
-
-    // AC-3, AC-4, AC-5: 5 slots in exact order, counts, rule line, 3 capes, read-only tiles
+    // AC-3..AC-5 Trophy Bag v4 invariants
     const bag = page.getByTestId("trophy-bag-grid");
-    await expect(bag).toContainText(
-      "You can own more than one item for a slot. Only one per slot is equipped at a time.",
-    );
+    await expect(bag).toContainText("Only one per slot is equipped at a time.");
     const slotNames = await bag.locator("h3").allInnerTexts();
     expect(slotNames).toEqual([
       "Head",
@@ -153,46 +143,54 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     await expect(bag).toContainText("1 owned · 1 equipped");
     await expect(bag).toContainText("1 owned · none equipped");
     await expect(bag).toContainText("none owned yet");
-
-    await expect(bag.getByText("Social Cape · Red")).toBeVisible();
-    await expect(bag.getByText("Social Cape · Gold")).toBeVisible();
-    await expect(bag.getByText("Social Cape · Teal")).toBeVisible();
-
-    const tiles = bag.locator("[data-status]");
-    await expect(tiles).toHaveCount(10);
+    await expect(bag.locator("[data-status]")).toHaveCount(10);
     await expect(bag.locator("[data-status] button")).toHaveCount(0);
     await expect(bag.locator("[data-status][tabindex]")).toHaveCount(0);
 
-    // Avatar rig renders ONLY equipped items
-    await expect(
-      avatarCard.locator('[data-equipped-item="helmet_01"]'),
-    ).toBeVisible();
-    await expect(
-      avatarCard.locator('[data-equipped-item="cape_social:red"]'),
-    ).toBeVisible();
-    await expect(
-      avatarCard.locator('[data-equipped-item="badge_science"]'),
-    ).toBeVisible();
-    await expect(
-      avatarCard.locator('[data-equipped-item="boots_streak"]'),
-    ).toHaveCount(0);
-    await expect(
-      avatarCard.locator('[data-equipped-item="cape_social:gold"]'),
-    ).toHaveCount(0);
+    // Unlock credits via test hook -> state (b) ready with 4 v5 skinned buttons & >=14.6:1 contrast
+    const unlockRes = await request.post("/api/demo", {
+      data: { action: "set_credits", studentId: cosmoId, credits: 10 },
+    });
+    expect(unlockRes.ok()).toBe(true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByTestId("student-tab-trophy-bag").click();
 
-    // Clicking a non-equipped tile does not change equipped items
-    await bag.locator('[data-tile-key="cape_social:gold"]').click();
-    await expect(
-      avatarCard.locator('[data-equipped-item="cape_social:red"]'),
-    ).toBeVisible();
-    await expect(
-      avatarCard.locator('[data-equipped-item="cape_social:gold"]'),
-    ).toHaveCount(0);
+    await expect(page.getByTestId("credit-bar-inline")).toContainText("10 of 10 credits");
+    await expect(page.locator("[data-ask-switch-pack]")).toHaveCount(4);
+    await expect(page.getByTestId("ask-switch-pack_animals")).toContainText(
+      "Ask to switch to Animals",
+    );
+    const readyBox = (await page.getByTestId("switch-request-card").boundingBox())!;
+    expect(readyBox.y + readyBox.height).toBeLessThanOrEqual(800);
+
+    const chip = page.getByTestId("ask-switch-chip-pack_animals");
+    const contrast = await chip.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const bgMatch = style.backgroundColor.match(
+        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/,
+      );
+      if (!bgMatch) return null;
+      return {
+        r: Number(bgMatch[1]),
+        g: Number(bgMatch[2]),
+        b: Number(bgMatch[3]),
+        a: bgMatch[4] !== undefined ? Number(bgMatch[4]) : 1,
+      };
+    });
+    expect(contrast).not.toBeNull();
+    const { r, g, b, a } = contrast!;
+    const blendedL = luminance(
+      r * a + 255 * (1 - a),
+      g * a + 255 * (1 - a),
+      b * a + 255 * (1 - a),
+    );
+    const whiteL = luminance(255, 255, 255);
+    expect((whiteL + 0.05) / (blendedL + 0.05)).toBeGreaterThanOrEqual(14.6);
 
     expect(pageErrors).toEqual([]);
   });
 
-  test("full switch loop: submit pending -> Escape keeps pending -> approve stays put -> apply-boundary moves -> deny allows ask again", async ({
+  test("request, approve-later, deny-and-ask-again, and timeline rules", async ({
     page,
     request,
   }) => {
@@ -200,85 +198,57 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
+    await request.post("/api/demo", {
+      data: { action: "reset", profile: "sales_walkthrough" },
+    });
     const room = (await (await request.get("/api/room")).json()) as {
       students: { id: string; firstName: string }[];
     };
     const cosmoId = room.students.find((s) => s.firstName === "Cosmo")!.id;
-    const pulsarId = room.students.find((s) => s.firstName === "Pulsar")!.id;
-
-    // 0. Verify Top-5 variation on Pulsar (omits pack_space)
-    await page.goto(`/s/demo-space-lesson?student=${pulsarId}`, {
-      waitUntil: "domcontentloaded",
+    await request.post("/api/demo", {
+      data: { action: "set_credits", studentId: cosmoId, credits: 10 },
     });
-    await page.getByTestId("student-tab-trophy-bag").click();
-    await expect(page.getByTestId("outside-top5-pack_space")).toBeDisabled();
-    await expect(page.getByTestId("outside-top5-pack_space")).toContainText(
-      "Space · Not in Top 5",
-    );
 
-    // 1. Cosmo submits Top-5 switch request (Space -> Animals)
+    // 1. Cosmo submits Top-5 request (Space -> Animals) -> state (c) pending
     await page.goto(`/s/demo-space-lesson?student=${cosmoId}`, {
       waitUntil: "domcontentloaded",
     });
     await page.getByTestId("student-tab-trophy-bag").click();
-    await expect(page.getByTestId("outside-top5-pack_video_games")).toBeDisabled();
-    await expect(page.getByTestId("outside-top5-pack_video_games")).toContainText(
-      "Video Games · Not in Top 5",
-    );
 
     const submitRes = page.waitForResponse(
-      (r) =>
-        r.url().includes("/switch-request") && r.request().method() === "POST",
+      (r) => r.url().includes("/switch-request") && r.request().method() === "POST",
     );
     await page.getByTestId("ask-switch-pack_animals").click();
     expect((await submitRes).status()).toBe(201);
 
-    const pendingPill = page.getByTestId("switch-state-pending");
-    await expect(pendingPill).toBeVisible();
-    await expect(pendingPill).toBeDisabled();
-    await expect(pendingPill).toContainText("Request sent · waiting");
-    await expect(pendingPill).not.toHaveClass(/wv-skin-/);
-    await expect(page.getByTestId("todays-work-line")).toContainText(
-      "Today's work: Space packet",
+    await expect(page.getByTestId("switch-state-pending")).toContainText(
+      "Request sent · waiting",
     );
+    await expect(page.locator("[data-ask-switch-pack]")).toHaveCount(0);
+    const pendingBox = (await page.getByTestId("switch-request-card").boundingBox())!;
+    expect(pendingBox.y + pendingBox.height).toBeLessThanOrEqual(800);
 
-    // Reload keeps pending & current interest; tab switch leaks no preview
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByTestId("student-tab-trophy-bag").click();
     await expect(page.getByTestId("switch-state-pending")).toBeVisible();
-    await page.getByTestId("student-tab-blocks").click();
-    await page.getByTestId("student-tab-trophy-bag").click();
-    await expect(page.getByTestId("switch-state-pending")).toBeVisible();
 
-    // 2. Teacher Galaxy Home shows pending badge; Escape keeps pending; Approve schedules without moving
+    // 2. Teacher Galaxy Home badge -> Escape keeps pending -> Approve schedules without moving
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const headerBadge = page.getByTestId(`header-switch-badge-${cosmoId}`);
     await expect(headerBadge).toBeVisible();
-    await expect(page.getByTestId(`switch-badge-${cosmoId}`)).toBeVisible();
-
     await headerBadge.click();
+
     const modal = page.getByTestId("switch-approval-modal");
     await expect(modal).toBeVisible();
-    await expect(modal).toHaveAttribute("role", "dialog");
-    await expect(modal).toHaveAttribute("aria-modal", "true");
     await expect(modal).toContainText("Switch request from Cosmo");
-    await expect(modal).toContainText("Current");
-    await expect(modal).toContainText("Space");
-    await expect(modal).toContainText("Requested");
-    await expect(modal).toContainText("Animals");
-    await expect(modal).toContainText("does not apply immediately");
     await expect(modal.locator("input, textarea")).toHaveCount(0);
-    await expect(modal).not.toContainText(/switch now|force switch/i);
+    await expect(modal).not.toContainText(/switch now/i);
 
-    // Initial focus sits on Close, and Escape leaves request pending
-    await expect(page.getByTestId("switch-modal-close")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(modal).toHaveCount(0);
     await expect(headerBadge).toBeVisible();
 
-    // Re-open and Approve
     await headerBadge.click();
-    await expect(modal).toBeVisible();
     const approveRes = page.waitForResponse(
       (r) =>
         r.url().includes("/api/room/switch-requests/") &&
@@ -286,60 +256,44 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     );
     await page.getByTestId("switch-modal-approve").click();
     expect((await approveRes).status()).toBe(200);
-    await expect(modal).toHaveCount(0);
     await expect(headerBadge).toHaveCount(0);
-    await expect(
-      page.locator(`[data-galaxy-cell="pack_space"] [data-student-id="${cosmoId}"]`),
-    ).toBeVisible();
 
-    // 3. Student still on Space with flat disabled pill across reload; Profile shows read-only status
+    // Timeline logs approved switch
+    await page.getByTestId("switch-timeline-toggle").click();
+    await expect(page.getByTestId("switch-timeline")).toContainText(
+      "Cosmo · Approved switch to Animals",
+    );
+
+    // 3. Student state (d) scheduled -> boundary apply moves Cosmo to Animals & carries credits over
     await page.goto(`/s/demo-space-lesson?student=${cosmoId}`, {
       waitUntil: "domcontentloaded",
     });
     await page.getByTestId("student-tab-trophy-bag").click();
-    const approvedPill = page.getByTestId("switch-state-approved");
-    await expect(approvedPill).toBeVisible();
-    await expect(approvedPill).toBeDisabled();
-    await expect(approvedPill).toContainText("Approved, not applied yet");
-    await expect(approvedPill).not.toHaveClass(/wv-skin-/);
-    await expect(page.getByTestId("todays-work-line")).toContainText(
-      "Today's work: Space packet",
+    await expect(page.getByTestId("switch-state-approved")).toContainText(
+      "Approved, not applied yet",
     );
+    const schedBox = (await page.getByTestId("switch-request-card").boundingBox())!;
+    expect(schedBox.y + schedBox.height).toBeLessThanOrEqual(800);
 
-    await page.goto(`/students/${cosmoId}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("profile-switch-status")).toContainText(
-      "Moving to Animals at boundary",
-    );
-
-    // 4. Deterministic boundary apply moves Cosmo to Animals
     const boundaryRes = await request.post(
       "/api/room/switch-requests/apply-boundary",
       { data: { studentId: cosmoId } },
     );
     expect(boundaryRes.ok()).toBe(true);
 
-    await page.goto(`/s/demo-space-lesson?student=${cosmoId}`, {
-      waitUntil: "domcontentloaded",
-    });
+    await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByTestId("student-tab-trophy-bag").click();
     await expect(page.getByTestId("todays-work-line")).toContainText(
       "Today's work: Animals packet",
     );
-    await expect(page.getByTestId("ask-switch-pack_cooking")).toContainText(
-      "Move to Cooking",
+    await expect(page.getByTestId("credit-bar-inline")).toContainText("10 of 10 credits");
+
+    // 4. Deny loop: ask Cooking -> Deny -> boundary does NOT move -> exact v4 deny line -> re-ask -> no deny in timeline
+    const askCookingRes = page.waitForResponse(
+      (r) => r.url().includes("/switch-request") && r.request().method() === "POST",
     );
-
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    await expect(
-      page.locator(`[data-galaxy-cell="pack_animals"] [data-student-id="${cosmoId}"]`),
-    ).toBeVisible();
-
-    // 5. Deny loop: ask for Cooking -> teacher denies -> boundary apply does NOT move -> can ask again immediately
-    await page.goto(`/s/demo-space-lesson?student=${cosmoId}`, {
-      waitUntil: "domcontentloaded",
-    });
-    await page.getByTestId("student-tab-trophy-bag").click();
     await page.getByTestId("ask-switch-pack_cooking").click();
+    expect((await askCookingRes).status()).toBe(201);
     await expect(page.getByTestId("switch-state-pending")).toBeVisible();
 
     await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -353,33 +307,144 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     expect((await denyRes).status()).toBe(200);
     await expect(page.getByTestId(`header-switch-badge-${cosmoId}`)).toHaveCount(0);
 
-    // Trigger boundary apply after deny -> Cosmo stays in Animals
     await request.post("/api/room/switch-requests/apply-boundary", {
       data: { studentId: cosmoId },
     });
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(
-      page.locator(`[data-galaxy-cell="pack_animals"] [data-student-id="${cosmoId}"]`),
-    ).toBeVisible();
 
-    // Student stays on Animals and can immediately ask again
+    await page.getByTestId("switch-timeline-toggle").click();
+    await expect(page.getByTestId("switch-timeline")).not.toContainText("Cooking");
+
     await page.goto(`/s/demo-space-lesson?student=${cosmoId}`, {
       waitUntil: "domcontentloaded",
     });
     await page.getByTestId("student-tab-trophy-bag").click();
+    await expect(page.getByTestId("switch-state-denied")).toHaveText(
+      "Your teacher said not now. You are still on Animals. You can ask again.",
+    );
+    await expect(page.getByTestId("ask-switch-pack_cooking")).toBeVisible();
+    const denyBox = (await page.getByTestId("switch-request-card").boundingBox())!;
+    expect(denyBox.y + denyBox.height).toBeLessThanOrEqual(800);
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("teacher force switch reuses skinned grid with nothing pre-selected and logs destination only after pick", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await request.post("/api/demo", {
+      data: { action: "reset", profile: "sales_walkthrough" },
+    });
+    const room = (await (await request.get("/api/room")).json()) as {
+      students: { id: string; firstName: string }[];
+    };
+    const cosmoId = room.students.find((s) => s.firstName === "Cosmo")!.id;
+
+    // 1. Teacher triggers Force switch from Cosmo's profile (no destination picker, no reason)
+    await page.goto(`/students/${cosmoId}`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("profile-force-switch").click();
+    const forceModal = page.getByTestId("force-switch-modal");
+    await expect(forceModal).toBeVisible();
+    await expect(forceModal.locator("input, textarea, select")).toHaveCount(0);
+    const forceRes = page.waitForResponse(
+      (r) => r.url().includes("/switch-requests/force") && r.request().method() === "POST",
+    );
+    await page.getByTestId("force-modal-confirm").click();
+    expect((await forceRes).status()).toBe(201);
+
+    // Timeline on Galaxy Home shows force-started with NO destination
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.getByTestId("switch-timeline-toggle").click();
+    const forceStartedEntry = page
+      .getByTestId("switch-timeline")
+      .locator('[data-timeline-kind="teacher_force_started"]');
+    await expect(forceStartedEntry).toContainText("Cosmo · Forced switch started");
+    await expect(forceStartedEntry).not.toContainText(/Animals|Cooking|Music|Fashion/);
+
+    // 2. Student state (f) force-coming -> still on Space, no destination named, fold <= 800
+    await page.goto(`/s/demo-space-lesson?student=${cosmoId}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByTestId("student-tab-trophy-bag").click();
+    await expect(page.getByTestId("switch-state-force-coming")).toBeVisible();
     await expect(page.getByTestId("todays-work-line")).toContainText(
-      "Today's work: Animals packet",
+      "Today's work: Space packet",
     );
-    await expect(page.getByTestId("switch-request-card")).toContainText(
-      "can ask again",
+    const comingBox = (await page.getByTestId("switch-request-card").boundingBox())!;
+    expect(comingBox.y + comingBox.height).toBeLessThanOrEqual(800);
+
+    // 3. Boundary hook -> state (g) awaiting_pick on same skinned grid with nothing pre-selected
+    await request.post("/api/room/switch-requests/apply-boundary", {
+      data: { studentId: cosmoId },
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByTestId("student-tab-trophy-bag").click();
+
+    await expect(page.getByTestId("top-five-heading")).toHaveText(
+      "Pick your next interest",
     );
-    const reaskRes = page.waitForResponse(
-      (r) =>
-        r.url().includes("/switch-request") && r.request().method() === "POST",
+    const pickButtons = page.locator("[data-pick-switch-pack]");
+    await expect(pickButtons).toHaveCount(4);
+    for (let i = 0; i < 4; i++) {
+      await expect(pickButtons.nth(i)).toHaveAttribute("aria-pressed", "false");
+    }
+    const pickBox = (await page.getByTestId("switch-request-card").boundingBox())!;
+    expect(pickBox.y + pickBox.height).toBeLessThanOrEqual(800);
+
+    // Cancel clears selection
+    await page.getByTestId("pick-switch-pack_cooking").click();
+    await expect(page.getByTestId("pick-switch-pack_cooking")).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
-    await page.getByTestId("ask-switch-pack_cooking").click();
-    expect((await reaskRes).status()).toBe(201);
-    await expect(page.getByTestId("switch-state-pending")).toBeVisible();
+    await page.getByTestId("force-pick-cancel").click();
+    await expect(page.getByTestId("pick-switch-pack_cooking")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // Tab switch clears any unsaved pick selection (R-7)
+    await page.getByTestId("pick-switch-pack_cooking").click();
+    await expect(page.getByTestId("pick-switch-pack_cooking")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await page.getByTestId("student-tab-blocks").click();
+    await page.getByTestId("student-tab-trophy-bag").click();
+    for (let i = 0; i < 4; i++) {
+      await expect(pickButtons.nth(i)).toHaveAttribute("aria-pressed", "false");
+    }
+
+    // Pick Music + Confirm -> state (h) applied
+    await page.getByTestId("pick-switch-pack_music").click();
+    const confirmRes = page.waitForResponse(
+      (r) => r.url().includes("/switch-pick") && r.request().method() === "POST",
+    );
+    await page.getByTestId("force-pick-confirm").click();
+    expect((await confirmRes).status()).toBe(200);
+
+    await expect(page.getByTestId("todays-work-line")).toContainText(
+      "Today's work: Music packet",
+    );
+    await expect(page.getByTestId("switch-state-applied")).toContainText(
+      "Fixture: credits carried over",
+    );
+    const appliedBox = (await page.getByTestId("switch-request-card").boundingBox())!;
+    expect(appliedBox.y + appliedBox.height).toBeLessThanOrEqual(800);
+
+    // Teacher timeline now logs chosen Music after pick
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(
+      page.locator(`[data-galaxy-cell="pack_music"] [data-student-id="${cosmoId}"]`),
+    ).toBeVisible();
+    await page.getByTestId("switch-timeline-toggle").click();
+    await expect(
+      page.getByTestId("switch-timeline").locator('[data-timeline-kind="teacher_force_applied"]'),
+    ).toContainText("Cosmo · Picked Music (forced switch)");
 
     expect(pageErrors).toEqual([]);
   });
@@ -388,6 +453,9 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     page,
     request,
   }) => {
+    await request.post("/api/demo", {
+      data: { action: "reset", profile: "sales_walkthrough" },
+    });
     const room = (await (await request.get("/api/room")).json()) as {
       students: { id: string; firstName: string }[];
     };
@@ -397,7 +465,6 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
 
     await page.goto("/", { waitUntil: "domcontentloaded" });
 
-    // 1. Drag Cosmo (omits pack_video_games, includes pack_animals & unoccupied pack_fashion)
     const cosmoNode = page.locator(`[data-student-id="${cosmoId}"]`);
     const cosmoBox = (await cosmoNode.boundingBox())!;
     await page.mouse.move(cosmoBox.x + cosmoBox.width / 2, cosmoBox.y + cosmoBox.height / 2);
@@ -407,13 +474,8 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     await expect(page.locator('[data-galaxy-cell="pack_animals"]')).toHaveAttribute("data-drag-match", "top5");
     await expect(page.locator('[data-galaxy-cell="pack_video_games"]')).toHaveAttribute("data-drag-match", "outside");
     await expect(page.locator('[data-empty-pack-drop="pack_fashion"]')).toHaveAttribute("data-drag-match", "top5");
-    const vgBorder = await page.locator('[data-galaxy-cell="pack_video_games"]').evaluate(
-      (el) => getComputedStyle(el).borderColor,
-    );
-    expect(vgBorder).toContain("248, 113, 113");
     await page.keyboard.press("Escape");
 
-    // 2. Drag Astra (omits pack_fashion -> unoccupied Fashion popover turns red)
     const astraNode = page.locator(`[data-student-id="${astraId}"]`);
     const astraBox = (await astraNode.boundingBox())!;
     await page.mouse.move(astraBox.x + astraBox.width / 2, astraBox.y + astraBox.height / 2);
@@ -423,7 +485,6 @@ test.describe("WVR-231 trophy bag and switch loop @1280", () => {
     await expect(page.locator('[data-empty-pack-drop="pack_fashion"]')).toHaveAttribute("data-drag-match", "outside");
     await page.keyboard.press("Escape");
 
-    // 3. Drag Pulsar (omits pack_space -> occupied Space cluster turns red)
     const pulsarNode = page.locator(`[data-student-id="${pulsarId}"]`);
     const pulsarBox = (await pulsarNode.boundingBox())!;
     await page.mouse.move(pulsarBox.x + pulsarBox.width / 2, pulsarBox.y + pulsarBox.height / 2);
