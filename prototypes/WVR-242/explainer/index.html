@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WVR-242 · Visit protocol explainer</title>
+<style>
+:root{
+  --page:#0b1020; --panel:#111728; --text:#f6f1ea; --muted:#8892b0;
+  --accent:#58b6fa; --line:rgba(255,255,255,.1); --gold:#f2c14e;
+  --ok:#7ee0a1; --during:#f0a35e; --after:#7ee0a1;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--text);font:12.5px/1.32 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button{font:inherit;color:inherit}
+.wrap{max-width:1232px;margin:0 auto;padding:8px 24px 8px}
+.top{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.eyebrow{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+h1{font-size:18px;line-height:1.15;margin:1px 0 0;font-weight:700}
+.ident{flex:none}
+.goal{flex:1 1 100%;color:var(--muted);font-size:12.5px;margin:0}
+.roles{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.role{border:1px solid var(--line);border-radius:999px;padding:6px 10px;color:var(--muted);font-size:11.5px;white-space:nowrap;line-height:1.2}
+.role b{color:var(--text);font-weight:650}
+.banner{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:2px 6px 2px 12px;color:var(--muted);font-size:12px;background:rgba(255,255,255,.02);margin:6px 0 6px}
+.banner-text{flex:1;min-width:0;margin:0}
+.banner.collapsed .b2{display:none}
+.banner-tog{flex:none;min-height:36px;min-width:84px;border:1px solid var(--line);background:transparent;border-radius:8px;color:var(--muted);cursor:pointer;font-size:12.5px;white-space:nowrap}
+.banner-tog:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.flowlab{display:flex;align-items:center;gap:8px;margin:0 0 6px;color:var(--muted);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase}
+.flowlab svg{flex:1;min-width:0;height:10px}
+.stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 9px 8px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.stage h2{margin:0;font-size:13.5px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.num{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;font-size:10px;font-weight:700;flex:none}
+.s-before h2 .num{background:rgba(88,182,250,.18);color:var(--accent)}
+.s-during h2 .num{background:rgba(240,163,94,.18);color:var(--during)}
+.s-after h2 .num{background:rgba(126,224,161,.18);color:var(--after)}
+.stage h2 .when{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.lede{margin:0;color:var(--muted)}
+h3{margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.box{border:1px solid var(--line);border-radius:9px;padding:5px 8px;background:rgba(255,255,255,.02)}
+.box p{margin:0}
+ul{margin:0;padding:0 0 0 16px}
+li{margin:0}
+.def{display:inline-flex;align-items:center;gap:6px;min-height:18px;border:1px dashed rgba(242,193,78,.55);background:rgba(242,193,78,.07);color:var(--gold);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;vertical-align:middle}
+.linear{display:inline-flex;align-items:center;min-height:18px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.fact{border-color:rgba(88,182,250,.35);background:rgba(88,182,250,.05)}
+.comm{border-color:rgba(242,193,78,.35);background:rgba(242,193,78,.05)}
+.ex{margin-top:3px;font-size:11px;color:var(--muted)}
+.ex b{color:var(--text);font-weight:650}
+.warnbox{border-color:rgba(240,163,94,.4);background:rgba(240,163,94,.06)}
+.okbox{border-color:rgba(126,224,161,.35);background:rgba(126,224,161,.05)}
+.kicker{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px}
+.footrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.85fr);gap:10px;margin-top:8px}
+.accept,.feedback,.oqs{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 10px}
+.accept h2,.feedback h2,.oqs h2{margin:0 0 4px;font-size:13.5px}
+.alist{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin:0;padding:0;list-style:none}
+.alist li{display:flex;gap:7px;align-items:flex-start}
+.tick{flex:none;width:12px;height:12px;margin-top:2px;border:1.5px solid var(--ok);border-radius:3px}
+.oqs{margin-top:8px}
+.oqhead{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+.oqhead h2{margin:0}
+.oqhead p{margin:0;color:var(--muted)}
+.oqgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 14px;margin:0;padding:0;list-style:none}
+.oqgrid li{min-width:0}
+.oqgrid strong{color:var(--gold);font-weight:700;white-space:nowrap}
+.pagefoot{color:var(--muted);font-size:11px;margin:6px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="ident">
+      <p class="eyebrow">WVR-242 · Visit protocol explainer · not the app</p>
+      <h1>Watch one teacher use Weavr, start to finish</h1>
+    </div>
+    <div class="roles" aria-label="Roles, unnamed on purpose">
+      <span class="role"><b>Observer</b> — not named</span>
+      <span class="role"><b>Teacher</b> — not named</span>
+      <span class="role"><b>Students</b> — maybe present (OQ-3)</span>
+    </div>
+    <p class="goal" id="goal">One real teacher, one real class period, observed for the <strong style="color:var(--text);font-weight:650">whole scheduled period</strong> — including if Weavr is used only part of the time, or not at all. Closing this issue is <strong style="color:var(--text);font-weight:650">process-done</strong> (the visit and the record happened), not a product decision.</p>
+  </header>
+
+  <div class="banner" id="banner">
+    <p class="banner-text" id="bannerText"><span class="b1">Defaults below are marked default, pending Jah — not his decisions. Visit rules and acceptance are from the Linear issue, not his spoken words.</span><span class="b2"> This file is a protocol explainer, not the app. Teacher, school, and date are not invented here.</span></p>
+    <button type="button" class="banner-tog" id="bannerTog" aria-expanded="true" aria-controls="bannerText">Collapse</button>
+  </div>
+
+  <p class="flowlab">Before the visit <svg viewBox="0 0 200 10" aria-hidden="true" preserveAspectRatio="none"><line x1="0" y1="5" x2="190" y2="5" stroke="rgba(255,255,255,.2)" stroke-width="1.5"/><polygon points="200,5 188,1 188,9" fill="rgba(255,255,255,.35)"/></svg> During the period <svg viewBox="0 0 200 10" aria-hidden="true" preserveAspectRatio="none"><line x1="0" y1="5" x2="190" y2="5" stroke="rgba(255,255,255,.2)" stroke-width="1.5"/><polygon points="200,5 188,1 188,9" fill="rgba(255,255,255,.35)"/></svg> After the period</p>
+
+  <div class="stages">
+    <section class="stage s-before" id="before" aria-labelledby="hBefore">
+      <h2 id="hBefore"><span class="num">1</span> Before <span class="when">Not yet scheduled</span></h2>
+      <p class="lede" id="gateLede">The visit is <strong style="color:var(--text)">not scheduled</strong> until Gate 1 is confirmed, or Jah defers an item in writing on WVR-242.</p>
+
+      <div class="box" id="gate1">
+        <h3>Gate 1 — confirm or defer</h3>
+        <ul>
+          <li>The teacher has agreed to be observed.</li>
+          <li>The school or district has approved a visitor for that period, if they require it.</li>
+          <li>If real students will be in the room (depends on OQ-3): the student-minor protections or parent notice that school or district requires, done or deferred.</li>
+          <li>Storage and retention for raw notes and any later write-up (OQ-5, OQ-11).</li>
+        </ul>
+        <p class="ex">Do not invent legal requirements. Confirm what this school or district actually requires. Exact forms stay open (OQ-4, OQ-10).</p>
+      </div>
+
+      <div class="box" id="storage">
+        <div class="kicker"><h3 style="margin:0">Storage and retention</h3><span class="def">Default, pending Jah</span></div>
+        <ul>
+          <li>Raw same-day notes stay on the observer’s device only — not committed, not pasted into Linear or chat, and not shared in full.</li>
+          <li>If a real name, email, or ID is written down, redact it before any share, handoff, or commit. An archival copy, if made, is first-name-only and pseudonymous. The landing path is still open (OQ-5).</li>
+          <li>How long raw notes are kept is open (OQ-11). Until Jah answers, do not put raw notes in the repo.</li>
+        </ul>
+      </div>
+
+      <div class="box okbox" id="beliefs">
+        <h3>Required — “before” beliefs, locked before entering the room</h3>
+        <p>Write the beliefs this visit is meant to test (what a teacher understands, trusts, skips, prints, or does on paper — as hypotheses, not findings). If there is no list, write a short dated “nothing pre-registered” note. Later changes may be scored only against this record. Do not invent the list afterward. Hypotheses about Sunday-night use may be listed, but a class-period visit cannot accept that question (OQ-7).</p>
+      </div>
+
+      <div class="box" id="briefing">
+        <div class="kicker"><h3 style="margin:0">Scheduling and briefing</h3><span class="def">Default, pending Jah</span></div>
+        <p>A short pre-period conversation may schedule the visit and explain that this is silent observation, not a demo. Silence starts when the period starts. Stay for the school’s scheduled period. Sit where the teacher indicates, out of the flow of instruction. (OQ-1, OQ-2, OQ-12)</p>
+      </div>
+    </section>
+
+    <section class="stage s-during" id="during" aria-labelledby="hDuring">
+      <h2 id="hDuring"><span class="num">2</span> During <span class="when">The whole period</span></h2>
+      <p class="lede">Silent observation under the visit rules. Record whether Weavr was actually used.</p>
+
+      <div class="box" id="rules">
+        <div class="kicker"><h3 style="margin:0">Visit rules</h3><span class="linear">From the Linear issue · not Jah verbatim</span></div>
+        <ul>
+          <li>Say nothing. Fix nothing. Help with nothing.</li>
+          <li>Note where they hesitate, what they skip, what they print, what they do on paper instead.</li>
+          <li>Do not demo. If they ask what something does, write the question down instead of answering it.</li>
+          <li>Write the notes up the same day, before the memory smooths over.</li>
+        </ul>
+      </div>
+
+      <div class="box" id="notes">
+        <h3>Notes structure — required</h3>
+        <div class="box fact" id="factLine"><h3>Fact line</h3><p>Time (timestamp or elapsed from period start), what happened, and any verbatim quote, marked as a quote. Also hesitation, skips, printing, paper work, teacher questions, and product failures.</p></div>
+        <div class="box comm" id="commentLine" style="margin-top:5px"><h3>Comment line</h3><p>The observer’s reading of that event, labeled as comment or interpretation. Never mixed into the fact line. Do not treat a comment as an observed event.</p></div>
+        <p class="ex" id="noteExample"><b>Example of the split, not a real observation:</b> Fact — 00:12, teacher asked what a control does (quote: “What does this do?”). Comment — sounded like a first look at that control.</p>
+      </div>
+
+      <div class="box warnbox" id="fallback">
+        <div class="kicker"><h3 style="margin:0">If Weavr breaks mid-class</h3><span class="def">Default, pending Jah</span></div>
+        <p>The Linear rule “help with nothing” covers “what does this button do?” It is not complete if the product fails and the period is at risk, or if the teacher asks for help because students are stuck. The observer stays silent. They do not fix, demo, or explain the product. The teacher uses their own continuity plan (paper, another tool, skipping the activity, or whatever they choose). Log the failure, any request, and the teacher’s response as fact lines; a comment line may be added separately. If Jah wants a class-continuity exception (the observer may help when the product is down), that is OQ-13 — still open. Immediate physical safety is ordinary duty of care, not a product-help rule invented here; any such event is logged as a fact line.</p>
+      </div>
+    </section>
+
+    <section class="stage s-after" id="after" aria-labelledby="hAfter">
+      <h2 id="hAfter"><span class="num">3</span> After <span class="when">Same day</span></h2>
+      <p class="lede">Write up the same day, still split into facts and interpretation, before memory smooths over.</p>
+
+      <div class="box" id="writeup">
+        <h3>Same-day write-up</h3>
+        <ul>
+          <li>Keep observed events, timestamps, and quotes separate from interpretation.</li>
+          <li>Redact real names and other PII before any share, handoff, or commit, under the storage default.</li>
+        </ul>
+      </div>
+
+      <div class="box" id="beliefRecord">
+        <h3>Belief-change record</h3>
+        <p>Score only against the <strong>pre-visit</strong> list: at least three beliefs that changed, or an explicit note that nothing changed. If the pre-visit record was “nothing pre-registered,” say so. Do not backfill beliefs.</p>
+      </div>
+
+      <div class="box" id="landing">
+        <h3>Where the write-up is kept — not settled</h3>
+        <p>The Linear issue mentions committing notes to “the repo or the project docs.” That landing place is <strong>not settled</strong> (OQ-5). Visit acceptance is that the same-day redacted write-up and the belief record exist and are stored under Gate 1. A repo path is not required until Jah picks one.</p>
+      </div>
+
+      <div class="box okbox" id="privacy">
+        <h3>Consent and privacy, carried through</h3>
+        <p>Gate 1 must already have covered teacher consent, school or district permission, and student-minor protections when they apply. Shared or committed material stays first-name-only and pseudonymous. <span class="def">Default, pending Jah</span> for recording (OQ-4): no recording; handwritten or laptop notes only.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="footrow">
+    <section class="accept" id="acceptance" aria-labelledby="hAccept">
+      <h2 id="hAccept">Acceptance is process-done, not a product decision</h2>
+      <ul class="alist">
+        <li><span class="tick" aria-hidden="true"></span><span>Gate 1 complete, or each unmet item has a written deferral from Jah, before the visit is scheduled.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>The “before” beliefs list, or a dated “nothing pre-registered” note, exists before the observer enters the room.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>One teacher, one class period, observed start to finish (the whole scheduled period), including whether Weavr was used.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>Same-day notes exist, facts kept apart from interpretation, redacted before any share or commit, stored under Gate 1.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>A belief-change record exists, scored only against the pre-visit list (or notes that nothing changed, or nothing was pre-registered).</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>This is process-done. It does not by itself close a product decision (OQ-9). Optional notes-template tooling is out of visit acceptance.</span></li>
+      </ul>
+    </section>
+    <section class="feedback" id="feedback" aria-labelledby="hFeed">
+      <h2 id="hFeed">How findings feed back</h2>
+      <p>The redacted write-up and the belief-change record are the observation record. Which later build decisions they feed, and who acts on them, is <strong>not decided</strong> (OQ-9). This visit does not by itself change the product.</p>
+      <p class="ex" style="margin-top:4px">WVR-243 (a five-second test) may share the trip later. This protocol does not start that issue. Timing, order, and whether it is the same teacher are open (OQ-6).</p>
+    </section>
+  </div>
+
+  <section class="oqs" id="oqs" aria-labelledby="hOq">
+    <div class="oqhead">
+      <h2 id="hOq">Open questions still waiting on Jah</h2>
+      <p>Not decided. Defaults above are proposals until he confirms or replaces them.</p>
+    </div>
+    <ol class="oqgrid">
+      <li><strong>OQ-1</strong> Who observes, and who is the teacher? Do not treat “Jah visits” or any named teacher as decided.</li>
+      <li><strong>OQ-2</strong> When and where? Date, school, class period, and grade are not set. Scheduling is blocked on Gate 1 and on Jah.</li>
+      <li><strong>OQ-3</strong> Which product surface is in front of the teacher? Live class with real students, a demo, Demo Data Mode, or something else. Gate 1’s minor-protection questions depend on this.</li>
+      <li><strong>OQ-4</strong> Recording, and the exact consent form. <span class="def">Default, pending Jah</span> no recording; handwritten or laptop notes only. Who signs what is not decided.</li>
+      <li><strong>OQ-5</strong> Where the redacted write-up is kept, and in what form. “The repo or the project docs” is not a chosen path.</li>
+      <li><strong>OQ-6</strong> How this visit relates to WVR-243. Same-trip pairing, order, and subject are open. WVR-243 is not started here.</li>
+      <li><strong>OQ-7</strong> Sunday-night use. A class-period visit cannot directly observe Sunday-night planning and cannot accept that question. A post-class interview is not added unless Jah says so.</li>
+      <li><strong>OQ-8</strong> What “use Weavr” means in a live period is not specified. The observer records what actually happens, including no use.</li>
+      <li><strong>OQ-9</strong> Which later build decisions this visit feeds, and who acts on the notes? Process-done is not decision-done.</li>
+      <li><strong>OQ-10</strong> Exact school or district permission and student-minor steps. Confirm or defer; do not invent the legal standard or the form.</li>
+      <li><strong>OQ-11</strong> Retention of raw notes after the write-up exists. <span class="def">Default, pending Jah</span> raw notes stay on the observer’s device only and are not put in the repo.</li>
+      <li><strong>OQ-12</strong> Pre-period briefing, period length, and where the observer sits. Defaults for these are pending Jah (see Before).</li>
+      <li><strong>OQ-13</strong> Class-continuity exception if Weavr breaks mid-class. The stay-silent default is pending Jah, not a decision that the observer may help.</li>
+    </ol>
+  </section>
+  <p class="pagefoot" id="pageFoot">Protocol explainer only. No visit is scheduled from this file. No teacher, school, or date is named on purpose.</p>
+</div>
+<script>
+(function(){
+  var b = document.getElementById('banner');
+  var t = document.getElementById('bannerTog');
+  t.addEventListener('click', function(){
+    var c = b.classList.toggle('collapsed');
+    t.setAttribute('aria-expanded', c ? 'false' : 'true');
+    t.textContent = c ? 'Expand' : 'Collapse';
+  });
+})();
+</script>
+</body>
+</html>
