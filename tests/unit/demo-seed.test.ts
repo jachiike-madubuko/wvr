@@ -58,6 +58,29 @@ describe("demo seed pipeline (UUIDv5, prod guards, idempotency, safe purge)", ()
       }),
     ).toThrow(/production/i);
 
+    const allowedVercelProd = assertSafeDemoEnv({
+      DATABASE_URL_UNPOOLED: "postgresql://u:p@ep-demo.us-east-2.aws.neon.tech/neondb",
+      VERCEL_ENV: "production",
+      WEAVR_ALLOW_DEMO_CONTROLS: "true",
+    });
+    expect(allowedVercelProd.directUrl).toContain("ep-demo");
+
+    expect(() =>
+      assertSafeDemoEnv({
+        DATABASE_URL_UNPOOLED: "postgresql://u:p@prod-db.example.com/neondb",
+        VERCEL_ENV: "production",
+        WEAVR_ALLOW_DEMO_CONTROLS: "true",
+      }),
+    ).toThrow(/production host/i);
+
+    expect(() =>
+      assertSafeDemoEnv({
+        DATABASE_URL_UNPOOLED: "postgresql://u:p@ep-demo.us-east-2.aws.neon.tech/neondb",
+        WEAVR_ENV: "production",
+        WEAVR_ALLOW_DEMO_CONTROLS: "true",
+      }),
+    ).toThrow(/WEAVR_ENV=production/i);
+
     expect(() =>
       assertSafeDemoEnv({
         DATABASE_URL_UNPOOLED: "postgresql://u:p@prod-db.example.com/neondb",

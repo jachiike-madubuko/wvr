@@ -60,7 +60,10 @@ export function assertSafeDemoEnv(
     throw new Error("Refusing demo seed over a pooled (-pooler) Neon URL.");
   }
 
+  const allowVercelProdDemo =
+    env.WEAVR_ALLOW_DEMO_CONTROLS?.trim().toLowerCase() === "true";
   for (const key of ["VERCEL_ENV", "APP_ENV", "WEAVR_ENV"] as const) {
+    if (key === "VERCEL_ENV" && allowVercelProdDemo) continue;
     if (env[key]?.trim().toLowerCase() === "production") {
       throw new Error(`Refusing demo seed when ${key}=production.`);
     }
@@ -220,7 +223,6 @@ type StudentSpec = {
   blockMs: Record<string, number>;
   completedBlockIds: string[];
   events: BlockEventSpec[];
-  wheel: Array<[string, string]>;
   checkins: CheckinSpec[];
   ivDraft?: {
     misconception: string;
@@ -249,13 +251,6 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       { slug: "math_2", blockId: "cont_equal_halves", subject: "math", attempts: 4, durationSec: 380, status: "struggling", errorLog: ["Numerator/denominator inversion"], hoursAgo: 4 },
       { slug: "ela_1", blockId: "ela", subject: "ela", attempts: 4, durationSec: 310, status: "struggling", errorLog: ["Skipped multisyllabic sight word"], hoursAgo: 2 },
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 2, durationSec: 155, status: "completed", errorLog: [], hoursAgo: 1 },
-    ],
-    wheel: [
-      ["hard", "breaks"],
-      ["partner", "pairs"],
-      ["mistake", "asks"],
-      ["noise", "quiet"],
-      ["newact", "retries"],
     ],
     checkins: [
       { daysAgo: 2, period: "am", mood: "calm", level: 3 },
@@ -310,13 +305,6 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 1, durationSec: 65, status: "completed", errorLog: [], hoursAgo: 5 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 70, status: "completed", errorLog: [], hoursAgo: 2 },
     ],
-    wheel: [
-      ["hard", "keeps"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "quiet"],
-      ["newact", "asks"],
-    ],
     checkins: [
       { daysAgo: 0, period: "am", mood: "focused", level: 4 },
       { daysAgo: 0, period: "pm", mood: "frustrated", level: 2 },
@@ -350,13 +338,6 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 1, durationSec: 65, status: "completed", errorLog: [], hoursAgo: 6 },
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 2, durationSec: 180, status: "completed", errorLog: [], hoursAgo: 3 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 2, durationSec: 185, status: "completed", errorLog: [], hoursAgo: 1 },
-    ],
-    wheel: [
-      ["hard", "keeps"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "quiet"],
-      ["newact", "keeps"],
     ],
     checkins: [
       { daysAgo: 3, period: "am", mood: "calm", level: 4 },
@@ -468,13 +449,6 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 1, durationSec: 43, status: "completed", errorLog: [], hoursAgo: 4 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 36, status: "completed", errorLog: [], hoursAgo: 1 },
     ],
-    wheel: [
-      ["hard", "retries"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "keeps"],
-      ["newact", "keeps"],
-    ],
     checkins: [
       { daysAgo: 2, period: "am", mood: "happy", level: 5 },
       { daysAgo: 2, period: "pm", mood: "focused", level: 5 },
@@ -514,13 +488,6 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 2, durationSec: 165, status: "completed", errorLog: [], hoursAgo: 1 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 60, status: "completed", errorLog: [], hoursAgo: 1 },
     ],
-    wheel: [
-      ["hard", "breaks"],
-      ["partner", "solo"],
-      ["mistake", "asks"],
-      ["noise", "quiet"],
-      ["newact", "breaks"],
-    ],
     checkins: [
       { daysAgo: 2, period: "am", mood: "anxious", level: 2 },
       { daysAgo: 2, period: "pm", mood: "overwhelmed", level: 1 },
@@ -556,13 +523,6 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 2, durationSec: 155, status: "completed", errorLog: [], hoursAgo: 2 },
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 2, durationSec: 145, status: "completed", errorLog: [], hoursAgo: 2 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 55, status: "completed", errorLog: [], hoursAgo: 1 },
-    ],
-    wheel: [
-      ["hard", "keeps"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "keeps"],
-      ["newact", "keeps"],
     ],
     checkins: [
       { daysAgo: 2, period: "am", mood: "frustrated", level: 2 },
@@ -618,13 +578,6 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 1, durationSec: 46, status: "completed", errorLog: [], hoursAgo: 3 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 2, durationSec: 145, status: "completed", errorLog: [], hoursAgo: 1 },
     ],
-    wheel: [
-      ["hard", "retries"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "keeps"],
-      ["newact", "keeps"],
-    ],
     checkins: [
       { daysAgo: 0, period: "am", mood: "happy", level: 5 },
     ],
@@ -648,13 +601,6 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       { slug: "ela_1", blockId: "ela", subject: "ela", attempts: 2, durationSec: 160, status: "completed", errorLog: [], hoursAgo: 10 },
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 3, durationSec: 270, status: "struggling", errorLog: ["Timeline order reversed"], hoursAgo: 4 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 55, status: "completed", errorLog: [], hoursAgo: 1 },
-    ],
-    wheel: [
-      ["hard", "keeps"],
-      ["partner", "pairs"],
-      ["mistake", "asks"],
-      ["noise", "quiet"],
-      ["newact", "keeps"],
     ],
     checkins: [
       { daysAgo: 3, period: "am", mood: "calm", level: 4 },
@@ -1279,32 +1225,6 @@ export async function seedDemoProfile(
         flatEvents.map((e) => e.status),
         flatEvents.map((e) => e.errorLog),
         flatEvents.map((e) => e.hoursAgo),
-      ],
-    );
-  }
-
-  const flatWheel = roster.flatMap((stu) =>
-    stu.wheel.map(([itemId, optionId]) => ({
-      id: uuidv5(`weaver:wheel:${stu.key}:${itemId}`),
-      studentId: stu.id,
-      itemId,
-      optionId,
-    })),
-  );
-  if (flatWheel.length > 0) {
-    await client.query(
-      `INSERT INTO public.student_wheel_answers (id, student_id, item_id, option_id, is_demo)
-       SELECT u.id, u.student_id, u.item_id, u.option_id, true
-       FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[])
-         AS u(id, student_id, item_id, option_id)
-       ON CONFLICT (student_id, item_id) DO UPDATE
-         SET option_id = excluded.option_id,
-             is_demo = true`,
-      [
-        flatWheel.map((w) => w.id),
-        flatWheel.map((w) => w.studentId),
-        flatWheel.map((w) => w.itemId),
-        flatWheel.map((w) => w.optionId),
       ],
     );
   }
