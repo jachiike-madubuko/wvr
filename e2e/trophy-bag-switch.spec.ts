@@ -147,15 +147,20 @@ test.describe("WVR-252 top-five switch, credit gate, force pick, and Trophy Bag 
     await expect(bag.locator("[data-status] button")).toHaveCount(0);
     await expect(bag.locator("[data-status][tabindex]")).toHaveCount(0);
 
-    // Unlock credits via test hook -> state (b) ready with 4 v5 skinned buttons & >=14.6:1 contrast
-    const unlockRes = await request.post("/api/demo", {
-      data: { action: "set_credits", studentId: cosmoId, credits: 10 },
-    });
-    expect(unlockRes.ok()).toBe(true);
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByTestId("student-tab-trophy-bag").click();
+    // Unlock credits via live demo controls (+2 cr -> 6/10, then Set 10 cr -> 10/10) -> state (b) ready
+    const addRes = page.waitForResponse(
+      (r) => r.url().includes("/api/demo") && r.request().method() === "POST",
+    );
+    await page.getByTestId("demo-add-credits").click();
+    await expect(page.getByTestId("credit-bar-inline")).toContainText("6 of 10 credits");
+    expect((await addRes).status()).toBe(200);
 
+    const fillRes = page.waitForResponse(
+      (r) => r.url().includes("/api/demo") && r.request().method() === "POST",
+    );
+    await page.getByTestId("demo-fill-credits").click();
     await expect(page.getByTestId("credit-bar-inline")).toContainText("10 of 10 credits");
+    expect((await fillRes).status()).toBe(200);
     await expect(page.locator("[data-ask-switch-pack]")).toHaveCount(4);
     await expect(page.getByTestId("ask-switch-pack_animals")).toContainText(
       "Ask to switch to Animals",

@@ -436,6 +436,49 @@ export function BlockFlip({
     }
   };
 
+  const handleDemoSetCredits = async (nextCredits: number) => {
+    if (!student || simBusy) return;
+    const prevCredits = collectiblesByStudent[student.id]?.credits ?? 4;
+    setCollectiblesByStudent((prev) => {
+      const cur = prev[student.id] ?? { packId: "pack_space", items: [] };
+      return {
+        ...prev,
+        [student.id]: { ...cur, credits: nextCredits },
+      };
+    });
+    setSimBusy(true);
+    try {
+      const res = await fetch("/api/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set_credits",
+          studentId: student.id,
+          credits: nextCredits,
+        }),
+      });
+      if (!res.ok) {
+        setCollectiblesByStudent((prev) => {
+          const cur = prev[student.id] ?? { packId: "pack_space", items: [] };
+          return {
+            ...prev,
+            [student.id]: { ...cur, credits: prevCredits },
+          };
+        });
+      }
+    } catch {
+      setCollectiblesByStudent((prev) => {
+        const cur = prev[student.id] ?? { packId: "pack_space", items: [] };
+        return {
+          ...prev,
+          [student.id]: { ...cur, credits: prevCredits },
+        };
+      });
+    } finally {
+      setSimBusy(false);
+    }
+  };
+
   if (!student) {
     return (
       <main
@@ -621,6 +664,36 @@ export function BlockFlip({
               </button>
             </nav>
 
+            {showSimulationControls && activeTab === "inventory" && (
+              <div
+                className="flex items-center gap-1"
+                role="group"
+                aria-label="Demo credits"
+              >
+                <button
+                  type="button"
+                  data-testid="demo-add-credits"
+                  disabled={simBusy || (studentBundle.credits ?? 4) >= 10}
+                  onClick={() =>
+                    void handleDemoSetCredits(
+                      Math.min(10, (studentBundle.credits ?? 4) + 2),
+                    )
+                  }
+                  className="rounded-full border border-dashed border-white/25 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-[#cbd5e1] transition-colors hover:border-white/40 hover:bg-white/10 disabled:opacity-45"
+                >
+                  +2 cr
+                </button>
+                <button
+                  type="button"
+                  data-testid="demo-fill-credits"
+                  disabled={simBusy || (studentBundle.credits ?? 4) >= 10}
+                  onClick={() => void handleDemoSetCredits(10)}
+                  className="rounded-full border border-dashed border-[#48e29a]/40 bg-[#48e29a]/10 px-2.5 py-1 text-[11px] font-semibold text-[#6ee7b7] transition-colors hover:bg-[#48e29a]/20 disabled:opacity-45"
+                >
+                  Set 10 cr
+                </button>
+              </div>
+            )}
             {showSimulationControls && activeTab === "blocks" && (
               <div
                 className="flex flex-wrap items-center gap-1.5"
