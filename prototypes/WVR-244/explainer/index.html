@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WVR-244 · Blanks parent register and close-rule explainer</title>
+<style>
+:root{--page:#0b1020;--panel:#111728;--text:#f6f1ea;--muted:#8892b0;--accent:#58b6fa;--line:rgba(255,255,255,.1);--gold:#f2c14e;--ok:#7ee0a1;--during:#f0a35e}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--text);font:12px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button{font:inherit;color:inherit}
+.wrap{max-width:1232px;margin:0 auto;padding:6px 24px 8px}
+.top{display:flex;align-items:flex-start;gap:8px 16px;flex-wrap:wrap}
+.eyebrow{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+h1{font-size:19px;line-height:1.15;margin:1px 0 0;font-weight:700}
+.framing{flex:1 1 420px;border:1px dashed rgba(242,193,78,.55);background:rgba(242,193,78,.06);border-radius:10px;padding:5px 10px;margin:0;font-size:11.5px}
+.framing b{color:var(--gold)}
+.limits{display:block;margin-top:2px;color:var(--muted)}
+.banner{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:1px 6px 1px 12px;color:var(--muted);font-size:12px;background:rgba(255,255,255,.02);margin:5px 0}
+.banner-text{flex:1;min-width:0;margin:0}
+.banner.collapsed .b2{display:none}
+.banner-tog{flex:none;min-height:36px;min-width:84px;border:1px solid var(--line);background:transparent;border-radius:8px;color:var(--muted);cursor:pointer;font-size:12.5px;white-space:nowrap}
+.banner-tog:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px 10px;min-width:0}
+.panel h2{margin:0;font-size:13px}
+h3{margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.kicker{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.issue{display:inline-flex;align-items:center;min-height:18px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.open{display:inline-flex;align-items:center;min-height:18px;border:1px solid rgba(240,163,94,.55);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--during);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th,td{border:1px solid var(--line);padding:2px 5px;text-align:left;vertical-align:top;font-weight:400}
+th{font-weight:700;color:var(--text);background:rgba(255,255,255,.04)}
+.qual{color:var(--muted)}
+.caveat{margin:4px 0 0;font-size:11px;color:var(--muted)}
+.nw{white-space:nowrap}
+.kids td:nth-child(2){white-space:nowrap}
+.labtab th{white-space:nowrap}
+.labtab th:first-child{width:1%}
+.mid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px;margin-top:6px}
+.rule{border:1px solid rgba(88,182,250,.4);background:rgba(88,182,250,.06);border-radius:9px;padding:4px 8px;margin-bottom:4px}
+.rule p{margin:0}
+.childbox{border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+table.kids td{font-size:11px}
+.side{display:grid;gap:8px;align-content:start}
+.box{border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+.box p{margin:0}
+.warnbox{border-color:rgba(240,163,94,.4);background:rgba(240,163,94,.06)}
+.bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:8px;margin-top:6px}
+.labtab td,.labtab th{font-size:11px}
+.oqgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;margin:4px 0 0;padding:0;list-style:none;font-size:11px}
+.oqgrid strong{color:var(--gold);font-weight:700;white-space:nowrap}
+.pagefoot{color:var(--muted);font-size:11px;margin:6px 0 0}
+code{font:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">WVR-244 · Blanks parent · register and close-rule explainer · not the app</p>
+      <h1>Blanks: the numbers we cannot compute yet</h1>
+    </div>
+    <p class="framing" id="framing" data-framing><b>Brief framing (PM framing, not Jah’s, not a Decision):</b> WVR-244 is a parent tracking and close-rule issue for seven blanks, not a build, and not a research protocol of its own.
+      <span class="limits" id="framingLimits"><b style="color:var(--text)">Framing limits:</b> “not a build” is true of the parent only, because the parent says “Five of the seven are instrumentation you build.” The parent has no “Done when” of its own (OQ-3).</span></p>
+  </header>
+
+  <div class="banner" id="banner">
+    <p class="banner-text" id="bannerText"><span class="b1">Issue quotes here are issue text, not Jah verbatim. No owner is assigned, no blank is classified, and nothing here says when the parent closes.</span><span class="b2"> This file is an explainer of the register and close rule, not the app. Defaults: none proposed; any default would be labeled default, pending Jah.</span></p>
+    <button type="button" class="banner-tog" id="bannerTog" aria-expanded="true" aria-controls="bannerText">Collapse</button>
+  </div>
+
+  <section class="panel" id="register" aria-labelledby="hReg">
+    <div class="kicker"><h2 id="hReg">Register of the seven blanks</h2><span class="issue" id="regLabel">Proposed columns, not issue text</span></div>
+    <table id="regTable" aria-label="Register of the seven blanks, proposed columns, not issue text">
+      <thead><tr><th>#</th><th>Blank (issue text)</th><th>Blocks (issue text)</th><th>Child</th><th>Owner</th><th>Number exists in writing?</th><th id="typeHead">Type (not stated, OQ-2)</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Active teacher definition</td><td>Every per-teacher metric, the north star included</td><td class=nw>WVR-245</td><td class="qual">not named</td><td class="qual">not recorded</td><td class="qual">not stated (OQ-2)</td></tr>
+        <tr><td>2</td><td>Churn threshold in days</td><td>Retention is unreportable without it</td><td class=nw>WVR-246</td><td class="qual">not named</td><td class="qual">not recorded</td><td class="qual">not stated (OQ-2)</td></tr>
+        <tr><td>3</td><td>Seasonality adjustment</td><td>An October read shows churn that is really half-term</td><td class=nw>WVR-247</td><td class="qual">not named</td><td class="qual">not recorded</td><td class="qual">not stated (OQ-2)</td></tr>
+        <tr><td>4</td><td>Generate latency p50/p95</td><td>A slow Sunday-night wait is churn nothing logs</td><td class=nw>WVR-248</td><td class="qual">not named</td><td class="qual">not recorded</td><td class="qual">not stated (OQ-2)</td></tr>
+        <tr><td>5</td><td>Cost per packet</td><td>Gross margin unknown, so the price is a placeholder</td><td class=nw>WVR-249</td><td class="qual">not named</td><td class="qual">not recorded</td><td class="qual">not stated (OQ-2)</td></tr>
+        <tr><td>6</td><td>Willingness to pay</td><td>The entire bottoms-up ARR path rests on it</td><td class=nw>WVR-250</td><td class="qual">not named</td><td class="qual">not recorded</td><td class="qual">not stated (OQ-2)</td></tr>
+        <tr><td>7</td><td>Time to first support reply</td><td>Sunday night is the whole use case</td><td class=nw>WVR-251</td><td class="qual">not named</td><td class="qual">not recorded</td><td class="qual">not stated (OQ-2)</td></tr>
+      </tbody>
+    </table>
+    <p class="caveat" id="notRecordedCaveat">“not recorded”: this brief has not found a written number; not a statement that none exists. Checking each child for a written number is OQ-4. “not named”: no owner is named in the issue (OQ-1).</p>
+  </section>
+
+  <div class="mid">
+    <section class="panel" id="closeRule" aria-labelledby="hClose">
+      <div class="kicker"><h2 id="hClose">Parent close rule, and each child’s own “Done when”</h2><span class="open">Which governs: open (OQ-9)</span></div>
+      <div class="rule" id="parentRule"><div class="kicker"><span class="issue">Parent issue text</span></div><p>“Close a child only when the number exists in writing, not when the instrumentation ships.”</p></div>
+      <div class="childbox" id="childDone">
+        <div class="kicker"><h3 style="margin:0">Each child’s own “Done when”</h3><span class="issue">Child’s issue text · read only</span></div>
+        <table class="kids">
+          <thead><tr><th>#</th><th>Child</th><th>Child’s own “Done when” (child’s issue text)</th><th>Compared with the parent close rule (brief note, not a ruling)</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class=nw>WVR-245</td><td>“the sentence is in <code>AGENTS.md</code> and nobody is still debating it.”</td><td class="qual">Written sentence, plus no debate. Close to “the number exists in writing”.</td></tr>
+            <tr><td>2</td><td class=nw>WVR-246</td><td>“the threshold is written down and justified against observed gaps.”</td><td class="qual">Written and justified. The child also says: “Do not close this with a number invented at a desk.”</td></tr>
+            <tr><td>3</td><td class=nw>WVR-247</td><td>“the denominator rule is written and the term calendar is stored per partner.”</td><td class="qual">Written rule, plus a stored calendar.</td></tr>
+            <tr><td>4</td><td class=nw>WVR-248</td><td>“p50 and p95 are visible and a budget is written down.”</td><td class="qual">“visible” may mean shown on screen rather than written (OQ-9).</td></tr>
+            <tr><td>5</td><td class=nw>WVR-249</td><td id="wvr249">“cost per packet is a number on screen and gross margin at $96/yr is stated in writing.” <span class="issue" style="margin-left:4px">Child’s issue text, not a decided target</span></td><td class="qual">“on screen” for cost; “in writing” for margin (OQ-9).</td></tr>
+            <tr><td>6</td><td class=nw>WVR-250</td><td>“five asks have been made and the outcomes are recorded verbatim, including the reasons for each no.”</td><td class="qual">Asks made and outcomes recorded; not obviously “the number” (OQ-9).</td></tr>
+            <tr><td>7</td><td class=nw>WVR-251</td><td>“the channel exists, teachers know about it, and time-to-first-reply is being recorded.”</td><td class="qual">“being recorded” is close to what the parent says does not close a child (OQ-9).</td></tr>
+          </tbody>
+        </table>
+        <p class="caveat" id="oq9note"><strong style="color:var(--text)">OQ-9:</strong> where a child’s “Done when” differs from the parent close rule, which governs is open. Not resolved here. The parent rule is not weakened by a child’s wording until Jah says so.</p>
+      </div>
+    </section>
+
+    <div class="side">
+      <section class="panel" id="split" aria-labelledby="hSplit">
+        <div class="kicker"><h2 id="hSplit">The split</h2><span class="issue">Issue text</span></div>
+        <p style="margin:4px 0 0">“Five of the seven are instrumentation you build. Two are questions you ask a human.”</p>
+        <p class="caveat">Which is which is <strong style="color:var(--text)">not stated (OQ-2)</strong>.</p>
+      </section>
+      <section class="panel" id="done" aria-labelledby="hDone">
+        <h2 id="hDone" style="margin-bottom:5px">Two kinds of done — kept separate</h2>
+        <div class="box"><h3>This pass’s spec is done when</h3><p>The tracking-and-close-rule spec and its explainer are written, red-teamed, reviewed, and handed off, with every open question listed for Jah.</p></div>
+        <div class="box warnbox" style="margin-top:5px"><h3>The issue is done when</h3><p>Not stated in the parent (OQ-3).</p></div>
+        <p class="caveat">A finished spec does not make the issue done. “Recorded as open” means a question is still waiting on Jah; it never means a blank is filled.</p>
+      </section>
+      <section class="panel" id="related" aria-labelledby="hRel">
+        <h2 id="hRel" style="margin-bottom:4px">Related issues</h2>
+        <p style="margin:0">WVR-242, WVR-243, WVR-251: handoff spec written; Linear status Backlog.</p>
+        <p class="caveat" id="u8">u8 (first-glance comprehension): tracked separately as WVR-243 (agent notes, issue text, not Jah’s words). Not an eighth register row, not decided (OQ-6).</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <section class="panel" id="labels" aria-labelledby="hLabels">
+      <h2 id="hLabels" style="margin-bottom:4px">Labels and what they mean</h2>
+      <table class="labtab">
+        <tbody>
+          <tr><th>“not recorded”</th><td>This brief has not found a written number for that blank. Not a statement that none exists.</td></tr>
+          <tr><th>“not named” (owner)</th><td>No owner is named in the issue. Not a statement that nobody could own it.</td></tr>
+          <tr><th>“not stated” (type)</th><td>The issue gives the five/two counts but not which blanks. See OQ-2.</td></tr>
+          <tr><th>“Backlog”</th><td>The Linear status only. It says nothing about whether a handoff spec was written.</td></tr>
+          <tr><th>“handoff spec written; Linear status Backlog”</th><td>The Nov 28 flow step for that issue is finished. The Linear issue is still Backlog.</td></tr>
+          <tr><th>“recorded as open”</th><td>A question is still waiting on Jah. It never means a blank is filled.</td></tr>
+          <tr><th>Child’s “Done when” (child’s issue text)</th><td>What that child’s own issue says closes it. Not a ruling on the parent close rule (OQ-9).</td></tr>
+          <tr><th>Framing label</th><td><b>Brief framing (PM framing, not Jah’s, not a Decision)</b>. “Not a build” applies to the parent only.</td></tr>
+          <tr><th>“Proposed columns, not issue text”</th><td>The register columns are a proposal from this brief, not something the issue specifies.</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="panel" id="oqs" aria-labelledby="hOq">
+      <div class="kicker"><h2 id="hOq">Open questions</h2><span class="open">Waiting on Jah</span></div>
+      <ol class="oqgrid">
+        <li><strong>OQ-1</strong> Who owns each blank? No owner is named. Do not assign one.</li>
+        <li><strong>OQ-2</strong> Which five blanks are “instrumentation you build”, and which two are “questions you ask a human”?</li>
+        <li><strong>OQ-3</strong> When is the parent WVR-244 done? The parent has no “Done when”.</li>
+        <li><strong>OQ-4</strong> What counts as “the number exists in writing”, and where is it written?</li>
+        <li><strong>OQ-5</strong> How are slipping blanks watched and reported?</li>
+        <li><strong>OQ-6</strong> The eighth blank, u8, tracked separately as WVR-243 (agent notes). Should the register list it as tracked separately?</li>
+        <li><strong>OQ-7</strong> Stale cycle assignments. Any re-sequencing is Jah’s.</li>
+        <li><strong>OQ-8</strong> Relation to WVR-243. Listed as related in Linear; nothing else is said.</li>
+        <li><strong>OQ-9</strong> Which governs where a child’s own “Done when” differs from the parent close rule? Open.</li>
+      </ol>
+      <p class="caveat">No defaults are proposed in this brief.</p>
+    </section>
+  </div>
+  <p class="pagefoot">Explainer only. No owner assigned, no blank classified, no child closed, no Linear status changed.</p>
+</div>
+<script>
+(function(){
+  var b = document.getElementById('banner');
+  var t = document.getElementById('bannerTog');
+  t.addEventListener('click', function(){
+    var c = b.classList.toggle('collapsed');
+    t.setAttribute('aria-expanded', c ? 'false' : 'true');
+    t.textContent = c ? 'Expand' : 'Collapse';
+  });
+})();
+</script>
+</body>
+</html>
