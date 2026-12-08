@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WVR-243 · Five-second test protocol explainer</title>
+<style>
+:root{
+  --page:#0b1020; --panel:#111728; --text:#f6f1ea; --muted:#8892b0;
+  --accent:#58b6fa; --line:rgba(255,255,255,.1); --gold:#f2c14e;
+  --ok:#7ee0a1; --during:#f0a35e; --after:#7ee0a1;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--text);font:12px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button{font:inherit;color:inherit}
+.wrap{max-width:1232px;margin:0 auto;padding:8px 24px 10px}
+.top{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap}
+.eyebrow{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+h1{font-size:18px;line-height:1.15;margin:1px 0 0;font-weight:700}
+.goal{flex:1 1 100%;color:var(--muted);margin:0}
+.roles{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.role{border:1px solid var(--line);border-radius:999px;padding:6px 10px;color:var(--muted);font-size:11.5px;white-space:nowrap;line-height:1.2}
+.role b{color:var(--text);font-weight:650}
+.banner{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:2px 6px 2px 12px;color:var(--muted);font-size:12px;background:rgba(255,255,255,.02);margin:6px 0}
+.banner-text{flex:1;min-width:0;margin:0}
+.banner.collapsed .b2{display:none}
+.banner-tog{flex:none;min-height:36px;min-width:84px;border:1px solid var(--line);background:transparent;border-radius:8px;color:var(--muted);cursor:pointer;font-size:12.5px;white-space:nowrap}
+.banner-tog:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.flowlab{display:flex;align-items:center;gap:8px;margin:0 0 6px;color:var(--muted);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase}
+.flowlab svg{flex:1;min-width:0;height:10px}
+.stages{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,1fr);gap:8px;align-items:stretch}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 9px 8px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.stage h2{margin:0;font-size:13.5px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.num{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;font-size:10px;font-weight:700;flex:none}
+.s-before h2 .num{background:rgba(88,182,250,.18);color:var(--accent)}
+.s-during h2 .num{background:rgba(240,163,94,.18);color:var(--during)}
+.s-after h2 .num{background:rgba(126,224,161,.18);color:var(--after)}
+.stage h2 .when{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.lede{margin:0;color:var(--muted)}
+h3{margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.box{border:1px solid var(--line);border-radius:9px;padding:5px 8px;background:rgba(255,255,255,.02)}
+.box p{margin:0}
+ul{margin:0;padding:0 0 0 15px}
+li{margin:0}
+.def{display:inline-flex;align-items:center;min-height:18px;border:1px dashed rgba(242,193,78,.55);background:rgba(242,193,78,.07);color:var(--gold);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;vertical-align:middle}
+.issue{display:inline-flex;align-items:center;min-height:18px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.kicker{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px}
+.okbox{border-color:rgba(126,224,161,.35);background:rgba(126,224,161,.05)}
+.warnbox{border-color:rgba(240,163,94,.4);background:rgba(240,163,94,.06)}
+.ex{margin-top:3px;font-size:11px;color:var(--muted)}
+/* exposure */
+.expo{display:grid;gap:4px;margin-top:2px}
+.estep{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:center;border:1px solid rgba(240,163,94,.35);border-radius:9px;padding:4px 8px;background:rgba(240,163,94,.05);min-width:0}
+.estep .n{font-size:10px;font-weight:700;color:var(--during);letter-spacing:.04em;text-transform:uppercase}
+.estep .t{font-weight:700;font-size:12px}
+.estep .d{display:block;font-size:11px;color:var(--muted)}
+.frame{display:block;width:44px;height:24px;border-radius:4px;border:1.5px dashed rgba(255,255,255,.28)}
+.frame.img{background:repeating-linear-gradient(135deg,rgba(88,182,250,.28) 0 5px,rgba(88,182,250,.08) 5px 10px);border-style:solid;border-color:rgba(88,182,250,.6)}
+.frame.gone{border-style:dotted;position:relative}
+.frame.gone::after{content:"";position:absolute;left:6%;right:6%;top:50%;border-top:1.5px solid rgba(255,122,122,.6);transform:rotate(-12deg)}
+/* sheet */
+table{width:100%;border-collapse:collapse;font-size:11px}
+th,td{border:1px solid var(--line);padding:3px 5px;text-align:left;vertical-align:top;font-weight:400}
+th{font-weight:700;color:var(--text);background:rgba(255,255,255,.04)}
+th.v,td.v{border-color:rgba(88,182,250,.45)}
+th.c,td.c{border-color:rgba(242,193,78,.45)}
+td{color:var(--muted)}
+/* lower rows */
+.lower{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px;margin-top:8px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 10px}
+.panel h2,.oqs h2{margin:0 0 4px;font-size:13px}
+.stim{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.cand{border:1.5px dashed rgba(255,255,255,.22);border-radius:9px;padding:5px 6px;min-width:0}
+.cand .ph{height:22px;border-radius:4px;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 5px,transparent 5px 10px);margin:3px 0}
+.cand .name{font-weight:650;font-size:11.5px}
+.cand .fixlbl{display:block;margin-top:3px;font-size:10px;color:var(--gold);font-weight:650}
+.cand .slot{display:block;margin-top:3px;font-size:10px;color:var(--muted);border-top:1px dotted rgba(255,255,255,.25);padding-top:2px}
+.surfaces{margin-top:6px;border-top:1px solid var(--line);padding-top:5px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.surfaces .sl{color:var(--muted);flex:1 1 180px}
+.schip{border:1px solid var(--line);border-radius:999px;padding:2px 8px;white-space:nowrap;font-size:11px}
+.midrow{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.1fr) minmax(0,1.4fr);gap:8px;margin-top:8px}
+.alist{margin:0;padding:0;list-style:none;display:grid;gap:2px}
+.alist li{display:flex;gap:7px;align-items:flex-start}
+.tick{flex:none;width:11px;height:11px;margin-top:2px;border:1.5px solid var(--ok);border-radius:3px}
+.agentnote{border:1px dashed rgba(242,193,78,.5);background:rgba(242,193,78,.05)}
+.oqs{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 10px}
+.oqgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;margin:0;padding:0;list-style:none;font-size:11px}
+.oqgrid strong{color:var(--gold);font-weight:700;white-space:nowrap}
+.pagefoot{color:var(--muted);font-size:11px;margin:6px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">WVR-243 · Five-second test protocol explainer · not the app</p>
+      <h1>Five-second test: what do teachers recognise on sight?</h1>
+    </div>
+    <div class="roles" aria-label="Roles, unnamed on purpose">
+      <span class="role"><b>Facilitator</b> — not named</span>
+      <span class="role"><b>Five teachers</b> — codes T1–T5</span>
+      <span class="role"><b>Scorer</b> — not named (OQ-10)</span>
+    </div>
+    <p class="goal" id="goal">Find out which Weavr artifact teachers recognise on sight <strong style="color:var(--text)">and</strong> know what it is for. A hit needs both: they name the artifact <strong style="color:var(--text)">and</strong> a use. The issue says “Needs no build.”</p>
+  </header>
+
+  <div class="banner" id="banner">
+    <p class="banner-text" id="bannerText"><span class="b1">Method and acceptance here are issue text, not Jah verbatim. Defaults are marked default, pending Jah — not his decisions.</span><span class="b2"> This file is a protocol explainer, not the app. No teacher, school, or test date is named.</span></p>
+    <button type="button" class="banner-tog" id="bannerTog" aria-expanded="true" aria-controls="bannerText">Collapse</button>
+  </div>
+
+  <p class="flowlab">Before the test <svg viewBox="0 0 200 10" aria-hidden="true" preserveAspectRatio="none"><line x1="0" y1="5" x2="190" y2="5" stroke="rgba(255,255,255,.2)" stroke-width="1.5"/><polygon points="200,5 188,1 188,9" fill="rgba(255,255,255,.35)"/></svg> During — one exposure per image <svg viewBox="0 0 200 10" aria-hidden="true" preserveAspectRatio="none"><line x1="0" y1="5" x2="190" y2="5" stroke="rgba(255,255,255,.2)" stroke-width="1.5"/><polygon points="200,5 188,1 188,9" fill="rgba(255,255,255,.35)"/></svg> After the test</p>
+
+  <div class="stages">
+    <section class="stage s-before" id="before" aria-labelledby="hBefore">
+      <h2 id="hBefore"><span class="num">1</span> Before <span class="when">Not yet run</span></h2>
+      <p class="lede">The test is <strong style="color:var(--text)">not run</strong> until Gate 1 is done, or Jah defers it in writing on WVR-243.</p>
+
+      <div class="box" id="gate1">
+        <h3>Gate 1 — consent, and storage and retention</h3>
+        <ul>
+          <li>Each teacher agrees to take part and to have their answers written down verbatim.</li>
+          <li>Storage and retention are acknowledged.</li>
+        </ul>
+        <p class="ex">Added after the red team; the issue does not mention consent. Do not invent legal requirements. (OQ-5)</p>
+      </div>
+
+      <div class="box" id="storage">
+        <div class="kicker"><h3 style="margin:0">Storage and retention</h3><span class="def">Default, pending Jah</span></div>
+        <ul>
+          <li>Verbatim answer sheets stay with the facilitator, on their device or in their notebook only. Not committed to the repo, pasted into Linear or chat, or shared in full.</li>
+          <li>Shared or committed write-ups use participant codes (Teacher 1–Teacher 5), not real names, and keep quotes as quotes.</li>
+        </ul>
+      </div>
+
+      <div class="box okbox" id="rules">
+        <h3>Required — coding rule and winner/tie rule, dated before the first teacher</h3>
+        <p>Before the first teacher sees an image, write down and date: (1) the coding rule for what counts as “naming the artifact” and what counts as a use; (2) the winner rule and tie rule. Content is open (OQ-10). This explainer sets no threshold and no tie-break. If a rule is not set, record “not set” and do not score or name a winner until it is set or deferred by Jah.</p>
+      </div>
+
+      <div class="box" id="stimReady">
+        <h3>Stimuli ready</h3>
+        <p>Five static images, one per candidate, with no real student names, emails, or IDs (OQ-4). Record the version or commit and date of each image, especially candidate 5 (see the fixture list below).</p>
+      </div>
+    </section>
+
+    <section class="stage s-during" id="during" aria-labelledby="hDuring">
+      <h2 id="hDuring"><span class="num">2</span> During <span class="when">Per teacher × image</span></h2>
+      <p class="lede">One exposure step per image. If the image stays visible while the teacher answers, it is not a five-second test.</p>
+
+      <div class="box" id="exposure">
+        <div class="expo" id="expoSteps">
+          <div class="estep"><span class="frame" aria-hidden="true"></span><span><span class="t"><span class="n">Step 1 · </span>Blank start</span><span class="d">No image, no prompt.</span></span></div>
+          <div class="estep"><span class="frame img" aria-hidden="true"></span><span><span class="t"><span class="n">Step 2 · </span>Show</span><span class="d">The image appears.</span></span></div>
+          <div class="estep"><span class="frame gone" aria-hidden="true"></span><span><span class="t"><span class="n">Step 3 · </span>Remove at 5 s</span><span class="d">One named timer removes or covers it at five seconds.</span></span></div>
+          <div class="estep"><span class="frame" aria-hidden="true"></span><span><span class="t"><span class="n">Step 4 · </span>Ask</span><span class="d">Only after it is gone: “what is this, and what would you do with it?”</span></span></div>
+          <div class="estep"><span class="frame" aria-hidden="true"></span><span><span class="t"><span class="n">Step 5 · </span>Write down</span><span class="d">Answer written down word for word in the verbatim column.</span></span></div>
+        </div>
+        <p class="ex">Sequence added after the red team (brief rev 2, not issue text), so the five seconds are a fixed exposure. Not attributed to Jah. Who times it, and printed vs on screen, are open (OQ-11). Whether the facilitator may clarify is open (OQ-9). Presentation order, and one stimulus priming the next, are open (OQ-3).</p>
+      </div>
+
+      <div class="box" id="capture">
+        <div class="kicker"><h3 style="margin:0">How answers are captured</h3><span class="def">Default, pending Jah</span></div>
+        <p>Written notes only. “Recorded verbatim” in the issue text means written down word for word under this default (OQ-6).</p>
+      </div>
+
+      <div class="box" id="method">
+        <div class="kicker"><h3 style="margin:0">Method</h3><span class="issue">Issue text · not Jah verbatim</span></div>
+        <p>Five static images. Five teachers. One question each: “what is this, and what would you do with it?” Score a hit only when they name the artifact and a use.</p>
+      </div>
+    </section>
+
+    <section class="stage s-after" id="after" aria-labelledby="hAfter">
+      <h2 id="hAfter"><span class="num">3</span> After <span class="when">Score and name a winner</span></h2>
+      <p class="lede">Verbatim answers stay in their own column. Summaries point back to the quotes; they do not replace them.</p>
+
+      <div class="box" id="sheet">
+        <h3>Answer sheet — one row per teacher × image</h3>
+        <table aria-label="Answer sheet structure">
+          <thead><tr><th>Teacher code</th><th>Image</th><th class="v">Verbatim answer</th><th class="c">Coding (scorer)</th></tr></thead>
+          <tbody>
+            <tr><td>T1–T5</td><td>Candidate no. · version/commit · date</td><td class="v">Exact words, as quotes</td><td class="c">Hit / miss, plus the scorer’s reason (labeled interpretation)</td></tr>
+          </tbody>
+        </table>
+        <p class="ex">The scorer’s reason is never written into the verbatim column.</p>
+      </div>
+
+      <div class="box" id="winner">
+        <h3>Scoring and winner</h3>
+        <p>Score with the dated coding rule. Name the winner in writing, with the score, using the dated winner/tie rule (issue text: “A winner named in writing, with the score”). If either rule was not set, say so and do not name a winner.</p>
+      </div>
+
+      <div class="box warnbox" id="downstream">
+        <div class="kicker"><h3 style="margin:0">Downstream, not built here</h3><span class="issue">Issue text · not Jah verbatim</span></div>
+        <p>Issue text says the winning artifact becomes the landing-page hero and the first onboarding screen. That is downstream and would need a later build; this issue “Needs no build.” Whether it blocks closing is open (OQ-8).</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="lower">
+    <section class="panel" id="stimuli" aria-labelledby="hStim">
+      <h2 id="hStim">Optional stimulus fixtures — five candidate images (issue text) · not the four surfaces</h2>
+      <div class="stim">
+        <div class="cand" data-fixture><div class="name">1 · The printed worksheet</div><div class="ph" aria-hidden="true"></div><span class="fixlbl">fixture, not a decided stimulus</span><span class="slot">Source of the image not decided (OQ-4).</span></div>
+        <div class="cand" data-fixture><div class="name">2 · One problem rendered three ways</div><div class="ph" aria-hidden="true"></div><span class="fixlbl">fixture, not a decided stimulus</span><span class="slot">Which three renderings: not decided (OQ-4).</span></div>
+        <div class="cand" data-fixture><div class="name">3 · The class split into three interest groups</div><div class="ph" aria-hidden="true"></div><span class="fixlbl">fixture, not a decided stimulus</span><span class="slot">Interest labels and group names: not decided.</span></div>
+        <div class="cand" data-fixture><div class="name">4 · The filled-in calendar week</div><div class="ph" aria-hidden="true"></div><span class="fixlbl">fixture, not a decided stimulus</span><span class="slot">Placeholder frame only.</span></div>
+        <div class="cand" data-fixture id="cand5"><div class="name">5 · The Galaxy homepage as it stands today</div><div class="ph" aria-hidden="true"></div><span class="fixlbl">fixture, not a decided stimulus</span><span class="slot">Version / commit of image: ____ · Date of image: ____</span></div>
+      </div>
+      <div class="surfaces" id="surfaces">
+        <span class="sl"><strong style="color:var(--text)">Separate list — four downstream surfaces</strong> being designed against a guess (issue text; OQ-8):</span>
+        <span class="schip">Landing-page hero (downstream)</span>
+        <span class="schip">First onboarding screen (downstream)</span>
+        <span class="schip">Export format</span>
+        <span class="schip">Shared lesson, receiving teacher’s view</span>
+      </div>
+    </section>
+
+    <section class="panel agentnote" id="agentNote" data-agent-note aria-labelledby="hAgent">
+      <h2 id="hAgent">Agent note <span class="issue">issue text, not Jah’s words</span></h2>
+      <p>“Working hypothesis to disconfirm: ‘one problem, three ways’ wins first glance because the differentiator is the whole image; the printed worksheet wins second glance because it is the most recognisable and hides everything that makes Weavr different. Do not let this hypothesis steer the test.”</p>
+      <p class="ex">Not a finding and not an expected winner. How to keep it out of the images, order, and scoring is open (OQ-7); a facilitator script is one example, not a requirement.</p>
+    </section>
+  </div>
+
+  <div class="midrow">
+    <section class="panel" id="acceptance" aria-labelledby="hAccept">
+      <h2 id="hAccept">Acceptance — tightened in brief rev 2</h2>
+      <ul class="alist">
+        <li><span class="tick" aria-hidden="true"></span><span>Gate 1 complete, or deferred by Jah in writing, before the test.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>Coding rule and winner/tie rule written down and dated before the first teacher (or “not set”, no scoring until set).</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>Each exposure: blank start, show, remove or cover at five seconds by one named timer, ask only after removal.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>Five teachers, five images each; verbatim answers in their own column, separate from coding.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>A winner named in writing, with the score, using the dated winner/tie rule.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>The winner as landing-page hero and first onboarding screen is downstream. Whether it blocks closing is open (OQ-8).</span></li>
+      </ul>
+    </section>
+    <section class="panel" id="trip" aria-labelledby="hTrip">
+      <h2 id="hTrip">Same trip as WVR-242? — open (OQ-1)</h2>
+      <p>Issue text: “Runs on the same trip as WVR-242.” Not decided: whether it is literally the same trip and the same teachers; whether the observation comes before or after this test (order could prime answers); whether one of the five teachers is the observed WVR-242 teacher.</p>
+      <p class="ex">The protocols differ: WVR-242’s visit rule is “Say nothing. Fix nothing. Help with nothing.” A five-second test needs a facilitator to show images and ask a question. How they fit on one trip is open. WVR-242 is not reopened here.</p>
+    </section>
+    <section class="oqs" id="oqs" aria-labelledby="hOq">
+      <h2 id="hOq">Open questions still waiting on Jah</h2>
+      <ol class="oqgrid">
+        <li><strong>OQ-1</strong> Same trip as WVR-242? Same teachers, order, whether the observed teacher is one of the five.</li>
+        <li><strong>OQ-2</strong> Who runs the test, who are the five teachers, and have they seen Weavr before? Prior exposure is not decided.</li>
+        <li><strong>OQ-3</strong> Presentation order: fixed, random, or rotated. One stimulus can prime the next.</li>
+        <li><strong>OQ-4</strong> Where the five stimulus images come from, and which version candidate 5 means.</li>
+        <li><strong>OQ-5</strong> Consent is Gate 1. Storage location, who can see the sheets, and retention are open. <span class="def">Default, pending Jah</span> facilitator keeps the sheets.</li>
+        <li><strong>OQ-6</strong> How verbatim answers are captured. <span class="def">Default, pending Jah</span> written notes only.</li>
+        <li><strong>OQ-7</strong> How to keep the agent-note hypothesis from steering the test. A script is one example, not a requirement.</li>
+        <li><strong>OQ-8</strong> Which surfaces the winner changes, and whether the third acceptance point blocks closing.</li>
+        <li><strong>OQ-9</strong> Whether the facilitator may clarify the question after removal.</li>
+        <li><strong>OQ-10</strong> Coding rule, winner rule, ties, who scores, whether two scorers agree. No threshold invented.</li>
+        <li><strong>OQ-11</strong> Who operates the timer; printed vs on screen; image size.</li>
+      </ol>
+    </section>
+  </div>
+  <p class="pagefoot">Protocol explainer only. No test is scheduled from this file. Placeholder frames are not final artwork.</p>
+</div>
+<script>
+(function(){
+  var b = document.getElementById('banner');
+  var t = document.getElementById('bannerTog');
+  t.addEventListener('click', function(){
+    var c = b.classList.toggle('collapsed');
+    t.setAttribute('aria-expanded', c ? 'false' : 'true');
+    t.textContent = c ? 'Expand' : 'Collapse';
+  });
+})();
+</script>
+</body>
+</html>
