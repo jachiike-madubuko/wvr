@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WVR-248 · Blank 4 generate latency explainer</title>
+<style>
+:root{--page:#0b1020;--panel:#111728;--text:#f6f1ea;--muted:#8892b0;--accent:#58b6fa;--line:rgba(255,255,255,.1);--gold:#f2c14e;--ok:#7ee0a1;--during:#f0a35e}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--text);font:12px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button{font:inherit;color:inherit}
+.wrap{max-width:1232px;margin:0 auto;padding:6px 24px 8px}
+.top{display:flex;align-items:flex-start;gap:8px 16px;flex-wrap:wrap}
+.eyebrow{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+h1{font-size:19px;line-height:1.15;margin:1px 0 0;font-weight:700}
+.framing{flex:1 1 420px;border:1px dashed rgba(242,193,78,.55);background:rgba(242,193,78,.06);border-radius:10px;padding:5px 10px;margin:0;font-size:11.5px}
+.framing b{color:var(--gold)}
+.limits{display:block;margin-top:2px;color:var(--muted)}
+.banner{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:1px 6px 1px 12px;color:var(--muted);font-size:12px;background:rgba(255,255,255,.02);margin:5px 0}
+.banner-text{flex:1;min-width:0;margin:0}
+.banner.collapsed .b2{display:none}
+.banner-tog{flex:none;min-height:36px;min-width:84px;border:1px solid var(--line);background:transparent;border-radius:8px;color:var(--muted);cursor:pointer;font-size:12.5px;white-space:nowrap}
+.banner-tog:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px 10px;min-width:0}
+.panel h2{margin:0;font-size:13px}
+h3{margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.kicker{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.issue{display:inline-flex;align-items:center;min-height:18px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.open{display:inline-flex;align-items:center;min-height:18px;border:1px solid rgba(240,163,94,.55);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--during);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th,td{border:1px solid var(--line);padding:2px 5px;text-align:left;vertical-align:top;font-weight:400}
+th{font-weight:700;color:var(--text);background:rgba(255,255,255,.04)}
+.qual{color:var(--muted)}
+.caveat{margin:4px 0 0;font-size:11px;color:var(--muted)}
+.nw{white-space:nowrap}
+.kids td:nth-child(2){white-space:nowrap}
+.labtab th{white-space:normal}
+.labtab th:first-child{width:1%}
+.mid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px;margin-top:6px}
+.rule{border:1px solid rgba(88,182,250,.4);background:rgba(88,182,250,.06);border-radius:9px;padding:4px 8px;margin-bottom:4px}
+.rule p{margin:0}
+.childbox{border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+table.kids td{font-size:11px}
+.side{display:grid;gap:8px;align-content:start}
+.box{border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+.box p{margin:0}
+.warnbox{border-color:rgba(240,163,94,.4);background:rgba(240,163,94,.06)}
+.bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:8px;margin-top:6px}
+.labtab td,.labtab th{font-size:11px}
+.oqgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;margin:4px 0 0;padding:0;list-style:none;font-size:11px}
+.oqgrid strong{color:var(--gold);font-weight:700;white-space:nowrap}
+.pagefoot{color:var(--muted);font-size:11px;margin:6px 0 0}
+code{font:inherit}
+.goal{margin:5px 0 0;font-size:11px}
+.issuetab th:first-child{white-space:nowrap;width:1%}
+
+.midrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:8px;margin-top:6px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.pair .box{margin:0}
+.labtab th{white-space:normal}
+.dqt th:first-child{white-space:nowrap;width:1%}
+.framing p{margin:0}
+.notelbl{display:inline-block;margin-left:4px;border:1px solid rgba(240,163,94,.55);border-radius:999px;padding:0 6px;font-size:9.5px;font-weight:700;color:var(--during)}
+.limits b{color:var(--muted)}
+.titleblock{flex:0 0 330px}
+.framing{flex:1 1 560px}
+.framing p{margin:0}
+.notelbl{display:inline-block;margin-top:2px;border:1px solid rgba(240,163,94,.55);border-radius:999px;padding:0 6px;font-size:9.5px;font-weight:700;color:var(--during)}
+.issuetab th:first-child{width:22%;white-space:normal}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:8px;margin-top:0;align-items:start}
+.col{display:grid;gap:6px;min-width:0}
+.keyline{margin:4px 0 0;font-size:11px;font-weight:700;color:var(--gold)}
+</style>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="titleblock">
+      <p class="eyebrow">WVR-248 · Blank 4 · latency-budget-question explainer · not the app</p>
+      <h1>Blank 4: generate latency p50/p95, with a budget</h1>
+      <span class="issue" style="margin-top:3px">Issue title (issue text)</span>
+    </div>
+    <div class="framing" id="framingBox">
+      <p id="framing" data-framing><b>Brief framing (PM framing, not Jah's, not a Decision):</b> WVR-248 is a latency-budget issue (generate latency p50/p95): "instrument the generate span end to end, report p50 and p95 in <code>/admin/usage</code>, set a budget and alert above it." (issue text; the issue's job; this pass does not instrument the generate span, report p50 and p95, or write a budget). The intended output is p50 and p95 visible and a budget written down, not an app feature.</p>
+      <p id="namingNote" class="limits"><b>Naming note (brief note, not a ruling):</b> calling this a "latency-budget issue" leans toward the budget. The parent's table names blank 4 "Generate latency p50/p95" (parent issue text), with no "budget". The issue's title is "Blank 4: generate latency p50/p95, with a budget". Whether the budget and "the number" in the parent close rule are the same thing is OQ-7. The name is PM framing, not a pick.</p>
+    </div>
+  </header>
+
+  <div class="banner" id="banner">
+    <p class="banner-text" id="bannerText"><span class="b1">Issue quotes here are issue text, not Jah verbatim. This file writes no budget, instruments no generate span, shows no p50 or p95, and assigns no owner. "generate span", "p50", "p95", "budget", "visible", and "alert above it" are not given meanings.</span><span class="b2"> This file is an explainer of the latency-budget question, not the app, not an <code>/admin/usage</code> mock, and not a latency chart. Defaults: none proposed; any default would be labeled default, pending Jah.</span></p>
+    <button type="button" class="banner-tog" id="bannerTog" aria-expanded="true" aria-controls="bannerText">Collapse</button>
+  </div>
+
+  <div class="cols">
+    <div class="col">
+    <section class="panel" id="issueText" aria-labelledby="hIssue">
+      <div class="kicker"><h2 id="hIssue">The issue, in full</h2><span class="issue">Issue text</span></div>
+      <table class="issuetab" data-issue-quote>
+        <tbody>
+          <tr><th>Blocks</th><td>a 40-second Sunday-night wait is a churn event nothing currently logs. You cannot fix what you never see.</td></tr>
+          <tr><th>How to learn it</th><td>instrument the generate span end to end, report p50 and p95 in <code>/admin/usage</code>, set a budget and alert above it. Straw-man budget: p95 under 12s.</td></tr>
+          <tr><th>Done when</th><td>p50 and p95 are visible and a budget is written down.</td></tr>
+          <tr><th>Closing line (issue text; the issue's estimate, not a commitment)</th><td>One afternoon of work, and it turns an invisible failure mode into a number.</td></tr>
+        </tbody>
+      </table>
+      <p class="goal" id="goal"><strong>Goal (brief rev 2):</strong> Get p50 and p95 visible and a budget written down. The issue's warning ("You cannot fix what you never see.") appears here only as quoted issue text, labeled a warning, not a goal. Closing line (issue text; the issue's estimate, not a commitment): "One afternoon of work, and it turns an invisible failure mode into a number." It appears here only as quoted issue text, labeled a closing line, not a goal.</p>
+    </section>
+    <section class="panel" id="closeRule" aria-labelledby="hClose">
+      <div class="kicker"><h2 id="hClose">This child's own "Done when", next to the parent close rule</h2><span class="open">Which governs: open (parent WVR-244 OQ-9)</span></div>
+      <div class="pair">
+        <div class="box" id="childDone"><div class="kicker"><span class="issue">Child's issue text</span></div><h3>This child's own "Done when"</h3><p>"p50 and p95 are visible and a budget is written down."</p></div>
+        <div class="box rule" id="parentRule"><div class="kicker"><span class="issue">Parent issue text</span></div><h3>Parent WVR-244 close rule</h3><p>"Close a child only when the number exists in writing, not when the instrumentation ships."</p></div>
+      </div>
+      <p class="caveat" id="relate"><b>How they relate (brief note, not a ruling):</b> In the WVR-244 brief rev 2 (read only), the comparison column for WVR-248 reads: "visible" may mean shown on screen rather than written (OQ-9). That is a brief note, not a ruling. This child's "Done when" has two parts: "p50 and p95 are visible" and "a budget is written down." Whether "visible" counts as "the number exists in writing", and whether both parts are needed, is not stated. The parent also says "not when the instrumentation ships", and the child's "How to learn it" begins "instrument the generate span end to end"; how that sentence bears on closing is not stated. Whether the parent close rule or this child's "Done when" governs is the parent WVR-244's <b>OQ-9</b>, still open for Jah. This brief does not resolve it. The parent rule is not weakened by this child's wording until Jah says so.</p>
+    </section>
+    </div>
+    <div class="col">
+    <section class="panel" id="latq" aria-labelledby="hLat">
+      <div class="kicker"><h2 id="hLat">The latency-budget question</h2><span class="issue" id="latLabel">Proposed layout, not issue text</span></div>
+      <table class="dqt">
+        <thead><tr><th>Item</th><th>What the issue says</th><th>Status in this brief</th></tr></thead>
+        <tbody>
+          <tr><th>p50 and p95 visible (question)</th><td>"report p50 and p95 in <code>/admin/usage</code>" / "p50 and p95 are visible and a budget is written down."</td><td>Visible: not recorded. What "visible" means: not stated (OQ-3)</td></tr>
+          <tr><th>Generate span (question)</th><td>"instrument the generate span end to end"</td><td>What the generate span is, and what "end to end" covers: not stated (OQ-1). Quoted issue text, not a status.</td></tr>
+          <tr><th>Budget written down (question)</th><td>"set a budget and alert above it" / "a budget is written down"</td><td>Written down: not recorded. What the budget is: not stated (OQ-2)</td></tr>
+          <tr><th>Straw-man budget (question)</th><td>"Straw-man budget: p95 under 12s."</td><td>Straw-man issue text, not a decided budget. Whether it becomes the budget: not stated (OQ-2)</td></tr>
+          <tr><th>Alert (question)</th><td>"set a budget and alert above it"</td><td>What "alert above it" means: not stated (OQ-4)</td></tr>
+          <tr><th>Sunday-night wait (question)</th><td>"a 40-second Sunday-night wait is a churn event nothing currently logs." "You cannot fix what you never see."</td><td>Issue text; a warning. What it counts: not stated (OQ-8)</td></tr>
+        </tbody>
+      </table>
+      <p class="caveat" id="notRecordedCaveat">"not recorded": this brief has not found p50 and p95 shown, or a budget written down; it is not a statement that none exists anywhere. This brief proposes no budget in rev 2; any candidate budget would be labeled "proposed, not a decided budget".</p>
+    </section>
+    <section class="panel" id="done" aria-labelledby="hDone">
+      <h2 id="hDone" style="margin-bottom:5px">Two kinds of done — kept separate</h2>
+      <div class="pair">
+        <div class="box"><h3>This pass's spec is done when</h3><p>The latency-budget spec (and its explainer) is written, red-teamed, reviewed, and handed off, with every open question listed for Jah.</p></div>
+        <div class="box warnbox"><h3>The issue is done when</h3><p>This child's "Done when" (child's issue text): "p50 and p95 are visible and a budget is written down." Parent close rule (parent issue text): "the number exists in writing". Which governs is parent WVR-244 OQ-9, open.</p></div>
+      </div>
+      <p class="caveat">A finished spec does not make the issue done. A straw-man or proposed budget in a spec is not "a budget is written down". Instrumentation in an explainer is not instrumentation shipped, and shipping instrumentation does not close a child (parent issue text: "not when the instrumentation ships"). "Recorded as open" means a question is still waiting on Jah; it never means p50 and p95 are visible or a budget is written down.</p>
+    </section>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <section class="panel" id="labels" aria-labelledby="hLabels">
+      <h2 id="hLabels" style="margin-bottom:4px">Labels and what they mean</h2>
+      <table class="labtab">
+        <tbody>
+          <tr><th>"Generate latency p50/p95" (parent table) / "generate latency p50/p95" (title)</th><td>Issue text (title; parent table). What p50 and p95 measure: not stated (OQ-1).</td></tr>
+          <tr><th>"generate span" / "end to end"</th><td>Issue text ("instrument the generate span end to end"). What the generate span is, and what "end to end" covers: not stated (OQ-1).</td></tr>
+          <tr><th>"p50" / "p95"</th><td>Issue text. What they measure, and over what: not stated (OQ-1). Visible: not recorded.</td></tr>
+          <tr><th><code>/admin/usage</code></th><td>Issue text ("report p50 and p95 in <code>/admin/usage</code>"). Whether it exists, and what it is: not stated (OQ-3).</td></tr>
+          <tr><th>"visible"</th><td>Issue text, part of this child's "Done when". What it means: not stated (OQ-3). Whether it counts as "the number exists in writing": not stated (OQ-7).</td></tr>
+          <tr><th>"budget"</th><td>Issue text, part of this child's "Done when". What the budget is: not stated (OQ-2). Written down: not recorded.</td></tr>
+          <tr><th>"Straw-man budget" / "p95 under 12s"</th><td>Straw-man issue text. Not a decided budget. Whether it becomes the budget: not stated (OQ-2).</td></tr>
+          <tr><th>"alert above it"</th><td>Issue text. What it means: not stated (OQ-4).</td></tr>
+          <tr><th>"40-second Sunday-night wait" / "churn event"</th><td>Issue text; part of a warning. What it counts: not stated (OQ-8).</td></tr>
+          <tr><th>"Sunday-night"</th><td>Issue text; calendar-time word. What it means here: not stated (OQ-8).</td></tr>
+          <tr><th>The closing line ("One afternoon of work, and it turns an invisible failure mode into a number.")</th><td>Closing line (issue text; the issue's estimate, not a commitment). What it claims, and whether it changes anything for this pass: not stated (OQ-6).</td></tr>
+          <tr><th>"not recorded"</th><td>This brief has not found it (for example, a budget written down). Not a statement that it exists nowhere.</td></tr>
+          <tr><th>"not stated"</th><td>The issue does not say. Not a statement that nobody knows.</td></tr>
+          <tr><th>"Backlog"</th><td>The Linear status only. It says nothing about whether a handoff spec was written.</td></tr>
+          <tr><th>"handoff spec written; Linear status Backlog"</th><td>The Nov 28 flow step for that issue is finished. The Linear issue is still Backlog.</td></tr>
+          <tr><th>"recorded as open"</th><td>A question is still waiting on Jah. It never means p50 and p95 are visible or a budget is written down, and it never means the issue is done.</td></tr>
+          <tr><th>"proposed, not a decided budget"</th><td>Any candidate budget the spec lists for Jah. Not a decision.</td></tr>
+          <tr><th>Framing label</th><td><b>Brief framing (PM framing, not Jah's, not a Decision)</b>. Never labeled "Decision".</td></tr>
+          <tr><th>"Proposed layout, not issue text"</th><td>The latency-budget-question table is a proposal from this brief, not something the issue specifies.</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="panel" id="oqs" aria-labelledby="hOq">
+      <div class="kicker"><h2 id="hOq">Open questions</h2><span class="open">Waiting on Jah</span></div>
+      <ol class="oqgrid">
+        <li><strong>OQ-1</strong> <b>What are p50 and p95, and what is the "generate span"?</b> The issue says "instrument the generate span end to end" and "report p50 and p95 in <code>/admin/usage</code>". What the generate span is, where it starts and ends ("end to end"), and what p50 and p95 measure and over what, are not stated (the issue gives no example).</li>
+        <li><strong>OQ-2</strong> <b>What is a "budget", and how does the straw-man relate to it?</b> The issue says "set a budget and alert above it", and gives "Straw-man budget: p95 under 12s." The straw-man is straw-man issue text, not a decided budget. What a budget is, what it is measured against, and whether the straw-man becomes the budget, are not stated. Who judges that the budget is right? Not stated. App code on <code>origin/main</code> has <code>latencyTargetMs: 5000</code>, and <code>AGENTS.md</code> says "pace budgets"; whether either has anything to do with this blank is not stated (OQ-2). Repo note (read only): on <code>origin/main</code>, <code>alerts.latencyTargetMs: 5000</code> is the room-screen polling interval (<code>tasks/plan.md</code>: "Visible-tab polling at <code>alerts.latencyTargetMs</code> (5000 ms)"), not a generate-latency budget. <code>AGENTS.md</code> "pace budgets" refers to <code>src/domain/pace/</code>, recommended lesson-block dwell times, not a generate-latency budget. Neither is a generate-latency budget; whether either relates to this blank is not stated (OQ-2).</li>
+        <li><strong>OQ-3</strong> <b>What does "visible" mean, and where are p50 and p95 reported and the budget written?</b> The issue says "report p50 and p95 in <code>/admin/usage</code>", and this child's "Done when" says "p50 and p95 are visible and a budget is written down." Whether "visible" means shown in <code>/admin/usage</code>, and where a written budget goes, are not stated. This brief found no <code>/admin/usage</code> in the local checkout (see "Are p50 and p95 visible"). Overlaps parent WVR-244 OQ-4, which asks what counts as "the number exists in writing" and where it is written; it does not contradict it.</li>
+        <li><strong>OQ-4</strong> <b>What does "alert above it" mean?</b> The issue says "set a budget and alert above it". What an alert is, who receives it, and whether it is part of this blank's "Done when", are not stated.</li>
+        <li><strong>OQ-5</strong> <b>Who owns this blank?</b> Parent issue text: "None of them has an owner, which is how they have stayed blank since August." No owner is named. Do not assign one.</li>
+        <li><strong>OQ-6</strong> <b>Does the closing line change anything for this pass?</b> Closing line (issue text; the issue's estimate, not a commitment): "One afternoon of work, and it turns an invisible failure mode into a number." The line has no "Note:" label. Whether its effort estimate or its claim bears on this pass is not stated.</li>
+        <li><strong>OQ-7</strong> <b>Which governs, the parent close rule or this child's "Done when"?</b> This is parent WVR-244 OQ-9, still open for Jah. This child's "Done when" (child's issue text): "p50 and p95 are visible and a budget is written down." The parent close rule (parent issue text): "Close a child only when the number exists in writing, not when the instrumentation ships." Whether "visible" counts as "the number exists in writing", whether both parts of the child's "Done when" are needed, and whether the budget is "the number", are not stated. Not resolved here. The parent rule is not weakened by this child's wording until Jah says so.</li>
+        <li><strong>OQ-8</strong> <b>How does this latency budget relate to the other blanks?</b> The parent lists them as separate blanks. WVR-247 (blank 3) is about seasonality, and WVR-246 (blank 2) is about a churn threshold. What "a 40-second Sunday-night wait" counts, and whether it bears on blank 7 (time to first support reply; the parent's table says "Sunday night is the whole use case"), are not stated. This brief treats that as out of scope for this pass.</li>
+      </ol>
+      <p class="caveat">No defaults are proposed in this brief.</p>
+    </section>
+  </div>
+  <p class="pagefoot">Explainer only. This file writes no budget, shows no p50 or p95, assigns no owner, closes no child, and changes no Linear status.</p>
+</div>
+<script>
+(function(){
+  var b = document.getElementById('banner');
+  var t = document.getElementById('bannerTog');
+  t.addEventListener('click', function(){
+    var c = b.classList.toggle('collapsed');
+    t.setAttribute('aria-expanded', c ? 'false' : 'true');
+    t.textContent = c ? 'Expand' : 'Collapse';
+  });
+})();
+</script>
+</body>
+</html>
