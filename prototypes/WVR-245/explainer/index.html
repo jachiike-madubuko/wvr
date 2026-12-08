@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WVR-244 · Blanks parent register and close-rule explainer</title>
+<style>
+:root{--page:#0b1020;--panel:#111728;--text:#f6f1ea;--muted:#8892b0;--accent:#58b6fa;--line:rgba(255,255,255,.1);--gold:#f2c14e;--ok:#7ee0a1;--during:#f0a35e}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--text);font:12px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button{font:inherit;color:inherit}
+.wrap{max-width:1232px;margin:0 auto;padding:6px 24px 8px}
+.top{display:flex;align-items:flex-start;gap:8px 16px;flex-wrap:wrap}
+.eyebrow{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+h1{font-size:19px;line-height:1.15;margin:1px 0 0;font-weight:700}
+.framing{flex:1 1 420px;border:1px dashed rgba(242,193,78,.55);background:rgba(242,193,78,.06);border-radius:10px;padding:5px 10px;margin:0;font-size:11.5px}
+.framing b{color:var(--gold)}
+.limits{display:block;margin-top:2px;color:var(--muted)}
+.banner{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:1px 6px 1px 12px;color:var(--muted);font-size:12px;background:rgba(255,255,255,.02);margin:5px 0}
+.banner-text{flex:1;min-width:0;margin:0}
+.banner.collapsed .b2{display:none}
+.banner-tog{flex:none;min-height:36px;min-width:84px;border:1px solid var(--line);background:transparent;border-radius:8px;color:var(--muted);cursor:pointer;font-size:12.5px;white-space:nowrap}
+.banner-tog:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px 10px;min-width:0}
+.panel h2{margin:0;font-size:13px}
+h3{margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.kicker{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.issue{display:inline-flex;align-items:center;min-height:18px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.open{display:inline-flex;align-items:center;min-height:18px;border:1px solid rgba(240,163,94,.55);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--during);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th,td{border:1px solid var(--line);padding:2px 5px;text-align:left;vertical-align:top;font-weight:400}
+th{font-weight:700;color:var(--text);background:rgba(255,255,255,.04)}
+.qual{color:var(--muted)}
+.caveat{margin:4px 0 0;font-size:11px;color:var(--muted)}
+.nw{white-space:nowrap}
+.kids td:nth-child(2){white-space:nowrap}
+.labtab th{white-space:nowrap}
+.labtab th:first-child{width:1%}
+.mid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px;margin-top:6px}
+.rule{border:1px solid rgba(88,182,250,.4);background:rgba(88,182,250,.06);border-radius:9px;padding:4px 8px;margin-bottom:4px}
+.rule p{margin:0}
+.childbox{border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+table.kids td{font-size:11px}
+.side{display:grid;gap:8px;align-content:start}
+.box{border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+.box p{margin:0}
+.warnbox{border-color:rgba(240,163,94,.4);background:rgba(240,163,94,.06)}
+.bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:8px;margin-top:6px}
+.labtab td,.labtab th{font-size:11px}
+.oqgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;margin:4px 0 0;padding:0;list-style:none;font-size:11px}
+.oqgrid strong{color:var(--gold);font-weight:700;white-space:nowrap}
+.pagefoot{color:var(--muted);font-size:11px;margin:6px 0 0}
+code{font:inherit}
+.goal{margin:5px 0 0;font-size:11px}
+.issuetab th:first-child{white-space:nowrap;width:1%}
+
+.midrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:8px;margin-top:6px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.pair .box{margin:0}
+.labtab th{white-space:nowrap}
+.dqt th:first-child{white-space:nowrap;width:1%}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">WVR-245 · Blank 1 · definition-question explainer · not the app</p>
+      <h1>Blank 1: define active teacher, in writing, frozen</h1>
+      <span class="issue" style="margin-top:3px">Issue title (issue text)</span>
+    </div>
+    <p class="framing" id="framing" data-framing><b>Brief framing (PM framing, not Jah’s, not a Decision):</b> WVR-245 is a definition issue: write one sentence defining “active teacher”, put it in <code>AGENTS.md</code>, argue it, and freeze it. The output is a written rule, not an app feature. (“freeze” is issue text; what it means is OQ-4.)</p>
+  </header>
+
+  <div class="banner" id="banner">
+    <p class="banner-text" id="bannerText"><span class="b1">Issue quotes here are issue text, not Jah verbatim. No definition is written, no owner is assigned, and “frozen” is not given a meaning (OQ-4).</span><span class="b2"> This file is an explainer of the definition question, not the app and not an <code>AGENTS.md</code> edit. Defaults: none proposed; any default would be labeled default, pending Jah.</span></p>
+    <button type="button" class="banner-tog" id="bannerTog" aria-expanded="true" aria-controls="bannerText">Collapse</button>
+  </div>
+
+  <div class="midrow" style="margin-top:0">
+    <section class="panel" id="issueText" aria-labelledby="hIssue" data-issue-quote>
+      <div class="kicker"><h2 id="hIssue">The issue, in full</h2><span class="issue">Issue text</span></div>
+      <table class="issuetab">
+        <tbody>
+          <tr><th>Blocks</th><td>every per-teacher metric, the north star included. Weekly Taught Lessons per Active Teacher has no denominator until this is a written rule.</td></tr>
+          <tr><th>How to learn it</th><td>write one sentence and commit it to <code>AGENTS.md</code>. Straw man: <em>generated at least one packet in the trailing 14 days.</em> Argue it, then freeze it. A definition changed mid-cohort destroys the comparison it was meant to enable.</td></tr>
+          <tr><th>Done when</th><td>the sentence is in <code>AGENTS.md</code> and nobody is still debating it.</td></tr>
+        </tbody>
+      </table>
+      <p class="goal" id="goal"><strong>Goal (brief rev 2):</strong> Get one written definition of “active teacher” into <code>AGENTS.md</code> (“frozen” in the issue title is issue text; what it means is OQ-4), so every per-teacher metric, the north star included, has a denominator rule. The mid-cohort sentence in “How to learn it” is a warning in the issue, not a goal set by this brief.</p>
+    </section>
+
+    <section class="panel" id="defq" aria-labelledby="hDefq">
+      <div class="kicker"><h2 id="hDefq">The definition question</h2><span class="issue" id="defqLabel">Proposed layout, not issue text</span></div>
+      <table class="dqt">
+        <thead><tr><th>Item</th><th>What the issue says</th><th>Status in this brief</th></tr></thead>
+        <tbody>
+          <tr><th>The sentence</th><td>“write one sentence”</td><td>Not written (OQ-1)</td></tr>
+          <tr><th>Straw-man</th><td>“Straw man: <em>generated at least one packet in the trailing 14 days.</em>” (issue text)</td><td>Straw-man issue text, not a decided definition</td></tr>
+          <tr><th>Where</th><td>“commit it to <code>AGENTS.md</code>”</td><td>Sentence in <code>AGENTS.md</code>: not recorded</td></tr>
+          <tr><th>Argue</th><td>“Argue it, then freeze it.”</td><td>How, and by whom: not stated (OQ-2)</td></tr>
+          <tr><th>Freeze</th><td>“Argue it, then freeze it.” “A definition changed mid-cohort destroys the comparison it was meant to enable.”</td><td>What “frozen” means, when it starts, whether it can change later, who could change it: not stated (OQ-4)</td></tr>
+          <tr><th>Debate ended</th><td>“nobody is still debating it”</td><td>How judged: not stated (OQ-3)</td></tr>
+        </tbody>
+      </table>
+      <p class="caveat" id="notRecordedCaveat">“not recorded”: this brief has not found the sentence in <code>AGENTS.md</code>; not a statement that it exists nowhere. No proposed sentence is drafted in rev 2; any proposed sentence would be labeled “proposed, not a decided definition”.</p>
+    </section>
+  </div>
+
+  <div class="midrow">
+    <section class="panel" id="closeRule" aria-labelledby="hClose">
+      <div class="kicker"><h2 id="hClose">This child’s own “Done when”, next to the parent close rule</h2><span class="open">Which governs: open (parent WVR-244 OQ-9)</span></div>
+      <div class="pair">
+        <div class="box" id="childDone"><div class="kicker"><span class="issue">Child’s issue text</span></div><h3>This child’s own “Done when”</h3><p>“the sentence is in <code>AGENTS.md</code> and nobody is still debating it.”</p></div>
+        <div class="box rule" id="parentRule"><div class="kicker"><span class="issue">Parent issue text</span></div><h3>Parent WVR-244 close rule</h3><p>“Close a child only when the number exists in writing, not when the instrumentation ships.”</p></div>
+      </div>
+      <p class="caveat" id="relate">Brief note, not a ruling: blank 1 is a definition, not a measured number. A written sentence in <code>AGENTS.md</code> is a kind of “in writing”, but the child’s “Done when” adds “nobody is still debating it”, which the parent rule does not say. Which governs is open (parent WVR-244 OQ-9). The parent rule is not weakened by this child’s wording until Jah says so.</p>
+    </section>
+
+    <section class="panel" id="done" aria-labelledby="hDone">
+      <h2 id="hDone" style="margin-bottom:5px">Two kinds of done — kept separate</h2>
+      <div class="pair">
+        <div class="box"><h3>This pass’s spec is done when</h3><p>The definition spec (and its explainer) is written, red-teamed, reviewed, and handed off, with every open question listed for Jah.</p></div>
+        <div class="box warnbox"><h3>The issue is done when</h3><p>This child’s “Done when” (child’s issue text): “the sentence is in <code>AGENTS.md</code> and nobody is still debating it.” Parent close rule (parent issue text): “the number exists in writing”. Which governs is parent WVR-244 OQ-9, open.</p></div>
+      </div>
+      <p class="caveat">A finished spec does not make the issue done. A proposed sentence in a spec (proposed, not a decided definition) is not “the sentence is in <code>AGENTS.md</code>”. “Recorded as open” means a question is still waiting on Jah; it never means the definition is written.</p>
+    </section>
+  </div>
+
+  <div class="bottom">
+    <section class="panel" id="labels" aria-labelledby="hLabels">
+      <h2 id="hLabels" style="margin-bottom:4px">Labels and what they mean</h2>
+      <table class="labtab">
+        <tbody>
+          <tr><th>“straw man” (issue text)</th><td>A starting proposal in the issue. Not a decided definition.</td></tr>
+          <tr><th>“trailing 14 days”</th><td>Part of the straw-man in the issue text. Not a decided window.</td></tr>
+          <tr><th>“frozen”</th><td>Issue text (“Argue it, then freeze it”; also in the title). What it means, when it starts, whether it can change later, and who could change it are not stated (OQ-4).</td></tr>
+          <tr><th>“nobody is still debating it”</th><td>The second part of this child’s “Done when” (child’s issue text). Whether it has happened: not recorded. How it is judged: not stated (OQ-3).</td></tr>
+          <tr><th>“not recorded”</th><td>This brief has not found it (for example, the sentence in <code>AGENTS.md</code>). Not a statement that it exists nowhere.</td></tr>
+          <tr><th>“not stated”</th><td>The issue does not say. Not a statement that nobody knows.</td></tr>
+          <tr><th>“not written” (the sentence)</th><td>This brief has no written definition sentence. The straw-man is issue text, not a written definition.</td></tr>
+          <tr><th>“Backlog”</th><td>The Linear status only. It says nothing about whether a handoff spec was written.</td></tr>
+          <tr><th>“handoff spec written; Linear status Backlog”</th><td>The Nov 28 flow step for that issue is finished. The Linear issue is still Backlog.</td></tr>
+          <tr><th>“recorded as open”</th><td>A question is still waiting on Jah. It never means the definition is written, and it never means the issue is done.</td></tr>
+          <tr><th>“proposed, not a decided definition”</th><td>Any candidate sentence the spec drafts for Jah to argue. Not a decision.</td></tr>
+          <tr><th>Framing label</th><td><b>Brief framing (PM framing, not Jah’s, not a Decision)</b>.</td></tr>
+          <tr><th>“Proposed layout, not issue text”</th><td>The definition-question table is a proposal from this brief, not something the issue specifies.</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="panel" id="oqs" aria-labelledby="hOq">
+      <div class="kicker"><h2 id="hOq">Open questions</h2><span class="open">Waiting on Jah</span></div>
+      <ol class="oqgrid">
+        <li><strong>OQ-1</strong> What is the one-sentence definition of “active teacher”? The straw-man is issue text, not a decision.</li>
+        <li><strong>OQ-2</strong> Who argues the definition, and how?</li>
+        <li><strong>OQ-3</strong> How is “nobody is still debating it” judged? Who has to agree, and how long without debate.</li>
+        <li><strong>OQ-4</strong> What does “frozen” mean, and when does it start? Whether it can ever change after it is frozen, and who could change it, are not stated.</li>
+        <li><strong>OQ-5</strong> Who owns this blank? Parent issue text: “None of them has an owner, which is how they have stayed blank since August.”</li>
+        <li><strong>OQ-6</strong> Who commits the sentence to <code>AGENTS.md</code>, and on which branch?</li>
+        <li><strong>OQ-7</strong> Which governs, the parent close rule or this child’s “Done when”? Parent WVR-244 OQ-9, open.</li>
+        <li><strong>OQ-8</strong> How does this definition feed the north star and other per-teacher metrics? This brief treats that as out of scope for this pass.</li>
+      </ol>
+      <p class="caveat">No defaults are proposed in this brief.</p>
+    </section>
+  </div>
+  <p class="pagefoot">Explainer only. No definition written, no owner assigned, no child closed, no <code>AGENTS.md</code> change, no Linear status changed.</p>
+</div>
+<script>
+(function(){
+  var b = document.getElementById('banner');
+  var t = document.getElementById('bannerTog');
+  t.addEventListener('click', function(){
+    var c = b.classList.toggle('collapsed');
+    t.setAttribute('aria-expanded', c ? 'false' : 'true');
+    t.textContent = c ? 'Expand' : 'Collapse';
+  });
+})();
+</script>
+</body>
+</html>
