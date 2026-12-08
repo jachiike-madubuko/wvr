@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WVR-247 · Blank 3 seasonality explainer</title>
+<style>
+:root{--page:#0b1020;--panel:#111728;--text:#f6f1ea;--muted:#8892b0;--accent:#58b6fa;--line:rgba(255,255,255,.1);--gold:#f2c14e;--ok:#7ee0a1;--during:#f0a35e}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--text);font:12px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button{font:inherit;color:inherit}
+.wrap{max-width:1232px;margin:0 auto;padding:6px 24px 8px}
+.top{display:flex;align-items:flex-start;gap:8px 16px;flex-wrap:wrap}
+.eyebrow{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+h1{font-size:19px;line-height:1.15;margin:1px 0 0;font-weight:700}
+.framing{flex:1 1 420px;border:1px dashed rgba(242,193,78,.55);background:rgba(242,193,78,.06);border-radius:10px;padding:5px 10px;margin:0;font-size:11.5px}
+.framing b{color:var(--gold)}
+.limits{display:block;margin-top:2px;color:var(--muted)}
+.banner{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:1px 6px 1px 12px;color:var(--muted);font-size:12px;background:rgba(255,255,255,.02);margin:5px 0}
+.banner-text{flex:1;min-width:0;margin:0}
+.banner.collapsed .b2{display:none}
+.banner-tog{flex:none;min-height:36px;min-width:84px;border:1px solid var(--line);background:transparent;border-radius:8px;color:var(--muted);cursor:pointer;font-size:12.5px;white-space:nowrap}
+.banner-tog:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px 10px;min-width:0}
+.panel h2{margin:0;font-size:13px}
+h3{margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.kicker{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.issue{display:inline-flex;align-items:center;min-height:18px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.open{display:inline-flex;align-items:center;min-height:18px;border:1px solid rgba(240,163,94,.55);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--during);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th,td{border:1px solid var(--line);padding:2px 5px;text-align:left;vertical-align:top;font-weight:400}
+th{font-weight:700;color:var(--text);background:rgba(255,255,255,.04)}
+.qual{color:var(--muted)}
+.caveat{margin:4px 0 0;font-size:11px;color:var(--muted)}
+.nw{white-space:nowrap}
+.kids td:nth-child(2){white-space:nowrap}
+.labtab th{white-space:normal}
+.labtab th:first-child{width:1%}
+.mid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px;margin-top:6px}
+.rule{border:1px solid rgba(88,182,250,.4);background:rgba(88,182,250,.06);border-radius:9px;padding:4px 8px;margin-bottom:4px}
+.rule p{margin:0}
+.childbox{border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+table.kids td{font-size:11px}
+.side{display:grid;gap:8px;align-content:start}
+.box{border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+.box p{margin:0}
+.warnbox{border-color:rgba(240,163,94,.4);background:rgba(240,163,94,.06)}
+.bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:8px;margin-top:6px}
+.labtab td,.labtab th{font-size:11px}
+.oqgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;margin:4px 0 0;padding:0;list-style:none;font-size:11px}
+.oqgrid strong{color:var(--gold);font-weight:700;white-space:nowrap}
+.pagefoot{color:var(--muted);font-size:11px;margin:6px 0 0}
+code{font:inherit}
+.goal{margin:5px 0 0;font-size:11px}
+.issuetab th:first-child{white-space:nowrap;width:1%}
+
+.midrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:8px;margin-top:6px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.pair .box{margin:0}
+.labtab th{white-space:normal}
+.dqt th:first-child{white-space:nowrap;width:1%}
+.framing p{margin:0}
+.notelbl{display:inline-block;margin-left:4px;border:1px solid rgba(240,163,94,.55);border-radius:999px;padding:0 6px;font-size:9.5px;font-weight:700;color:var(--during)}
+.limits b{color:var(--muted)}
+</style>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">WVR-247 · Blank 3 · seasonality-question explainer · not the app</p>
+      <h1>Blank 3: seasonality — count planning-active weeks, not calendar weeks</h1>
+      <span class="issue" style="margin-top:3px">Issue title (issue text)</span>
+    </div>
+    <div class="framing" id="framingBox">
+      <p id="framing" data-framing><b>Brief framing (PM framing, not Jah's, not a Decision):</b> WVR-247 is a denominator-rule issue (seasonality): "record each design partner's term dates and breaks. Count planning-active weeks, not calendar weeks. Write the adjustment into the ledger so a later reader cannot mistake it for a fudge." (issue text; the issue's job; this pass does not write the denominator rule or store the term calendar). The intended output is a written denominator rule and a term calendar stored per partner, not an app feature.</p>
+      <p id="namingNote" class="limits"><b>Naming note (brief note, not a ruling):</b> calling this a "denominator-rule issue (seasonality)" leans toward the denominator rule. The parent's table names blank 3 "Seasonality adjustment" (parent issue text), and the issue says "Write the adjustment into the ledger". Whether the denominator rule and the adjustment are the same thing is OQ-2. The name is PM framing, not a pick.</p>
+    </div>
+  </header>
+
+  <div class="banner" id="banner">
+    <p class="banner-text" id="bannerText"><span class="b1">Issue quotes here are issue text, not Jah verbatim. No denominator rule is written, no term calendar is stored, and no owner is assigned. "planning-active weeks", "the adjustment", "the ledger", "week-2 return", and "design partner" are not given meanings.</span><span class="b2"> This file is an explainer of the seasonality question, not the app and not a chart of weeks. Defaults: none proposed; any default would be labeled default, pending Jah.</span></p>
+    <button type="button" class="banner-tog" id="bannerTog" aria-expanded="true" aria-controls="bannerText">Collapse</button>
+  </div>
+
+  <div class="midrow" style="margin-top:0">
+    <section class="panel" id="issueText" aria-labelledby="hIssue" data-issue-quote>
+      <div class="kicker"><h2 id="hIssue">The issue, in full</h2><span class="issue">Issue text</span></div>
+      <table class="issuetab">
+        <tbody>
+          <tr><th>Blocks</th><td>reading week-2 return honestly. A read taken in late October or over winter break shows churn that is really half-term. You would kill a working product on a calendar artifact.</td></tr>
+          <tr><th>How to learn it</th><td>record each design partner's term dates and breaks. Count planning-active weeks, not calendar weeks. Write the adjustment into the ledger so a later reader cannot mistake it for a fudge.</td></tr>
+          <tr><th>Done when</th><td>the denominator rule is written and the term calendar is stored per partner.</td></tr>
+          <tr><th>Filing note</th><td>Note: this issue is being filed on 27 November. Any retention number read between now and January is inside the exact window this blank exists to correct. <span class="notelbl" id="filingLabel">The note's "now" is the filing date, 27 November.</span></td></tr>
+        </tbody>
+      </table>
+      <p class="goal" id="goal"><strong>Goal (brief rev 2):</strong> Get the denominator rule written and the term calendar stored per partner, so week-2 return can be read honestly. The issue's warning ("You would kill a working product on a calendar artifact.") appears here only as quoted issue text, labeled a warning, not a goal. The ledger reason ("so a later reader cannot mistake it for a fudge.") appears here only as quoted issue text, labeled a reason, not a goal.</p>
+    </section>
+
+    <section class="panel" id="seasonq" aria-labelledby="hSeason">
+      <div class="kicker"><h2 id="hSeason">The seasonality question</h2><span class="issue" id="seasonLabel">Proposed layout, not issue text</span></div>
+      <table class="dqt">
+        <thead><tr><th>Item</th><th>What the issue says</th><th>Status in this brief</th></tr></thead>
+        <tbody>
+          <tr><th>Denominator rule (question)</th><td>"the denominator rule is written"</td><td>Not written: not recorded. What the rule says: not stated (OQ-2)</td></tr>
+          <tr><th>Planning-active weeks (question)</th><td>"Count planning-active weeks, not calendar weeks."</td><td>What counts as a planning-active week: not stated (OQ-1)</td></tr>
+          <tr><th>Term calendar (question)</th><td>"record each design partner's term dates and breaks" / "the term calendar is stored per partner"</td><td>Stored: not recorded. Which partners, and what the calendar holds: not stated (OQ-4). Quoted issue text, not a status.</td></tr>
+          <tr><th>Adjustment in the ledger (question)</th><td>"Write the adjustment into the ledger so a later reader cannot mistake it for a fudge."</td><td>What "the ledger" is: not stated (OQ-3). Whether it is the same as the denominator rule: not stated (OQ-2)</td></tr>
+          <tr><th>Week-2 return (question)</th><td>"reading week-2 return honestly"</td><td>What week-2 return counts: not stated (OQ-8)</td></tr>
+          <tr><th>Calendar artifact (question)</th><td>"A read taken in late October or over winter break shows churn that is really half-term." "You would kill a working product on a calendar artifact."</td><td>Issue text; a warning. Which breaks count, and how they are adjusted for: not stated (OQ-1)</td></tr>
+        </tbody>
+      </table>
+      <p class="caveat" id="notRecordedCaveat">"not recorded": this brief has not found a written denominator rule or a stored term calendar; it is not a statement that none exists anywhere. No rule or adjustment is proposed in rev 2; any candidate rule or adjustment would be labeled "proposed, not a decided rule".</p>
+    </section>
+  </div>
+
+  <div class="midrow">
+    <section class="panel" id="closeRule" aria-labelledby="hClose">
+      <div class="kicker"><h2 id="hClose">This child's own "Done when", next to the parent close rule</h2><span class="open">Which governs: open (parent WVR-244 OQ-9)</span></div>
+      <div class="pair">
+        <div class="box" id="childDone"><div class="kicker"><span class="issue">Child's issue text</span></div><h3>This child's own "Done when"</h3><p>"the denominator rule is written and the term calendar is stored per partner."</p></div>
+        <div class="box rule" id="parentRule"><div class="kicker"><span class="issue">Parent issue text</span></div><h3>Parent WVR-244 close rule</h3><p>"Close a child only when the number exists in writing, not when the instrumentation ships."</p></div>
+      </div>
+      <p class="caveat" id="relate">Brief note, not a ruling: both speak of something written. This child's "Done when" names a rule rather than "the number", and it adds a second part, the term calendar stored per partner. Whether a written denominator rule counts as "the number exists in writing", and whether both parts are needed, is not stated. Whether the parent close rule or this child's "Done when" governs is the parent WVR-244's OQ-9, still open for Jah. This brief does not resolve it. The parent rule is not weakened by this child's wording until Jah says so.</p>
+    </section>
+
+    <section class="panel" id="done" aria-labelledby="hDone">
+      <h2 id="hDone" style="margin-bottom:5px">Two kinds of done — kept separate</h2>
+      <div class="pair">
+        <div class="box"><h3>This pass's spec is done when</h3><p>The denominator-rule spec (and its explainer) is written, red-teamed, reviewed, and handed off, with every open question listed for Jah.</p></div>
+        <div class="box warnbox"><h3>The issue is done when</h3><p>This child's "Done when" (child's issue text): "the denominator rule is written and the term calendar is stored per partner." Parent close rule (parent issue text): "the number exists in writing". Which governs is parent WVR-244 OQ-9, open.</p></div>
+      </div>
+      <p class="caveat">A finished spec does not make the issue done. A proposed rule in a spec is not "the denominator rule is written". "Recorded as open" means a question is still waiting on Jah; it never means the denominator rule is written or the term calendar is stored.</p>
+    </section>
+  </div>
+
+  <div class="bottom">
+    <section class="panel" id="labels" aria-labelledby="hLabels">
+      <h2 id="hLabels" style="margin-bottom:4px">Labels and what they mean</h2>
+      <table class="labtab">
+        <tbody>
+          <tr><th>"seasonality" / "seasonality adjustment"</th><td>Issue text (title; parent table). What the adjustment is: not stated (OQ-2).</td></tr>
+          <tr><th>"planning-active weeks"</th><td>Issue text. What counts as a planning-active week: not stated (OQ-1).</td></tr>
+          <tr><th>"calendar weeks"</th><td>Issue text. What it means: not stated (OQ-1).</td></tr>
+          <tr><th>"denominator rule"</th><td>Issue text, part of this child's "Done when". What the rule says: not stated (OQ-2). Written: not recorded.</td></tr>
+          <tr><th>"the adjustment"</th><td>Issue text ("Write the adjustment into the ledger"). What it is, and whether it is the denominator rule: not stated (OQ-2).</td></tr>
+          <tr><th>"the ledger"</th><td>Issue text. What it is and where it is: not stated (OQ-3).</td></tr>
+          <tr><th>"term calendar" / "term dates and breaks"</th><td>Issue text. What it holds and where it is stored: not stated (OQ-3, OQ-4). Stored: not recorded.</td></tr>
+          <tr><th>"design partner"</th><td>Issue text. Who counts as a design partner: not stated (OQ-4).</td></tr>
+          <tr><th>"week-2 return"</th><td>Issue text ("reading week-2 return honestly"). What it counts: not stated (OQ-8).</td></tr>
+          <tr><th>"calendar artifact" / "fudge"</th><td>Issue text; part of a warning and a reason. What it means: not stated (OQ-1).</td></tr>
+          <tr><th>"late October", "winter break", "half-term"</th><td>Issue text. Which breaks count: not stated (OQ-1).</td></tr>
+          <tr><th>The filing note ("Note: this issue is being filed on 27 November …")</th><td>Issue text, a dated note. The note's "now" is the filing date, 27 November. Whether it changes anything for this pass: not stated (OQ-6).</td></tr>
+          <tr><th>"not recorded"</th><td>This brief has not found it (for example, a written denominator rule). Not a statement that it exists nowhere.</td></tr>
+          <tr><th>"not stated"</th><td>The issue does not say. Not a statement that nobody knows.</td></tr>
+          <tr><th>"Backlog"</th><td>The Linear status only. It says nothing about whether a handoff spec was written.</td></tr>
+          <tr><th>"handoff spec written; Linear status Backlog"</th><td>The Nov 28 flow step for that issue is finished. The Linear issue is still Backlog.</td></tr>
+          <tr><th>"recorded as open"</th><td>A question is still waiting on Jah. It never means the denominator rule is written or the term calendar stored, and it never means the issue is done.</td></tr>
+          <tr><th>"proposed, not a decided rule"</th><td>Any candidate rule or adjustment the spec lists for Jah. Not a decision.</td></tr>
+          <tr><th>Framing label</th><td><b>Brief framing (PM framing, not Jah's, not a Decision)</b>. Never labeled "Decision".</td></tr>
+          <tr><th>"Proposed layout, not issue text"</th><td>The seasonality-question table is a proposal from this brief, not something the issue specifies.</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="panel" id="oqs" aria-labelledby="hOq">
+      <div class="kicker"><h2 id="hOq">Open questions</h2><span class="open">Waiting on Jah</span></div>
+      <ol class="oqgrid">
+        <li><strong>OQ-1</strong> <b>What is a "planning-active week", as opposed to a "calendar week"?</b> The issue says "Count planning-active weeks, not calendar weeks." What makes a week planning-active (the issue gives no example), and which breaks count (half-term, winter break, others), are not stated. Does it depend on WVR-245's undefined "active teacher", or on WVR-246's undefined "silent days"? Not stated.</li>
+        <li><strong>OQ-2</strong> <b>What is the "denominator rule", and what is "the adjustment"?</b> The issue says "Write the adjustment into the ledger", and this child's "Done when" says "the denominator rule is written". Whether the adjustment and the denominator rule are the same thing, and what either one says, are not stated. Who judges that the rule or the adjustment is right, so a later reader cannot mistake it for a fudge? Not stated.</li>
+        <li><strong>OQ-3</strong> <b>Where are the rule and the adjustment written, and what is "the ledger"?</b> The issue says "Write the adjustment into the ledger" but does not say what the ledger is or where it is (for example <code>AGENTS.md</code>, a repo file, a sheet, or Linear). Where the denominator rule is written, and where the term calendar is stored, are also not stated. Who keeps the ledger, and whether a ledger exists? Not stated. Overlaps parent WVR-244 OQ-4, which asks what counts as "the number exists in writing" and where it is written; it does not contradict it.</li>
+        <li><strong>OQ-4</strong> <b>What does the term calendar hold, and which partners are "design partners"?</b> The issue says "record each design partner's term dates and breaks" and "the term calendar is stored per partner". Who counts as a design partner, and what fields the calendar holds (for example term start and end, or breaks), are not stated. Who supplies and updates the dates, and who judges them correct? Not stated.</li>
+        <li><strong>OQ-5</strong> <b>Who owns this blank?</b> Parent issue text: "None of them has an owner, which is how they have stayed blank since August." No owner is named. Do not assign one.</li>
+        <li><strong>OQ-6</strong> <b>Does the filing note change anything for this pass?</b> Issue text: "Note: this issue is being filed on 27 November. Any retention number read between now and January is inside the exact window this blank exists to correct." The note's "now" is the filing date, 27 November. Whether retention numbers read in that window should be marked, or re-read later, and whether that is part of this blank, are not stated.</li>
+        <li><strong>OQ-7</strong> <b>Which governs, the parent close rule or this child's "Done when"?</b> This is parent WVR-244 OQ-9, still open for Jah. This child's "Done when" (child's issue text): "the denominator rule is written and the term calendar is stored per partner." The parent close rule (parent issue text): "Close a child only when the number exists in writing, not when the instrumentation ships." Whether a written denominator rule counts as "the number exists in writing", and whether both parts of the child's "Done when" are needed, are not stated. Not resolved here. The parent rule is not weakened by this child's wording until Jah says so.</li>
+        <li><strong>OQ-8</strong> <b>How does this seasonality adjustment relate to blank 2 (churn threshold) and blank 1 (active teacher)?</b> The parent lists them as separate blanks. WVR-246 OQ-2 asks whether weekends, holidays, or school breaks count as silent days (see WVR-247). What "week-2 return" counts, and whether it is read against the WVR-246 churn threshold or with the WVR-245 "active teacher" definition, are not stated. This brief treats that as out of scope for this pass.</li>
+      </ol>
+      <p class="caveat">No defaults are proposed in this brief.</p>
+    </section>
+  </div>
+  <p class="pagefoot">Explainer only. No denominator rule written, no term calendar stored, no owner assigned, no child closed, no Linear status changed.</p>
+</div>
+<script>
+(function(){
+  var b = document.getElementById('banner');
+  var t = document.getElementById('bannerTog');
+  t.addEventListener('click', function(){
+    var c = b.classList.toggle('collapsed');
+    t.setAttribute('aria-expanded', c ? 'false' : 'true');
+    t.textContent = c ? 'Expand' : 'Collapse';
+  });
+})();
+</script>
+</body>
+</html>
