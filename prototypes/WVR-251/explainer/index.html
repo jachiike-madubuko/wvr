@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WVR-251 · Blank 7 support-channel explainer</title>
+<style>
+:root{--page:#0b1020;--panel:#111728;--text:#f6f1ea;--muted:#8892b0;--accent:#58b6fa;--line:rgba(255,255,255,.1);--gold:#f2c14e;--ok:#7ee0a1;--during:#f0a35e}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--text);font:12px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button{font:inherit;color:inherit}
+.wrap{max-width:1232px;margin:0 auto;padding:8px 24px 10px}
+.top{display:flex;align-items:flex-start;gap:8px 16px;flex-wrap:wrap}
+.eyebrow{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+h1{font-size:19px;line-height:1.15;margin:1px 0 0;font-weight:700}
+.ident{flex:none}
+.framing{flex:1 1 380px;border:1px dashed rgba(242,193,78,.55);background:rgba(242,193,78,.06);border-radius:10px;padding:5px 10px;margin:0;font-size:11.5px}
+.framing b{color:var(--gold)}
+.banner{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:2px 6px 2px 12px;color:var(--muted);font-size:12px;background:rgba(255,255,255,.02);margin:6px 0}
+.banner-text{flex:1;min-width:0;margin:0}
+.banner.collapsed .b2{display:none}
+.banner-tog{flex:none;min-height:36px;min-width:84px;border:1px solid var(--line);background:transparent;border-radius:8px;color:var(--muted);cursor:pointer;font-size:12.5px;white-space:nowrap}
+.banner-tog:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.steps{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.8fr) minmax(0,1.35fr) minmax(0,.85fr);gap:8px;align-items:stretch}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 9px 8px;display:flex;flex-direction:column;gap:5px;min-width:0;position:relative}
+.step h2{margin:0;font-size:13px;display:flex;align-items:center;gap:7px}
+.num{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;font-size:10px;font-weight:700;flex:none;background:rgba(88,182,250,.18);color:var(--accent)}
+h3{margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.box{border:1px solid var(--line);border-radius:9px;padding:5px 8px;background:rgba(255,255,255,.02)}
+.box p{margin:0}
+ul{margin:0;padding:0 0 0 15px}
+.def{display:inline-flex;align-items:center;min-height:18px;border:1px dashed rgba(242,193,78,.55);background:rgba(242,193,78,.07);color:var(--gold);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;vertical-align:middle}
+.issue{display:inline-flex;align-items:center;min-height:18px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.open{display:inline-flex;align-items:center;min-height:18px;border:1px solid rgba(240,163,94,.55);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--during);white-space:nowrap}
+.kicker{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px}
+.ex{margin-top:3px;font-size:11px;color:var(--muted)}
+.muted{color:var(--muted)}
+.warnbox{border-color:rgba(240,163,94,.4);background:rgba(240,163,94,.06)}
+.okbox{border-color:rgba(126,224,161,.35);background:rgba(126,224,161,.05)}
+table{width:100%;border-collapse:collapse;font-size:10.5px}
+th,td{border:1px solid var(--line);padding:3px 4px;text-align:left;vertical-align:top;font-weight:400}
+th{font-weight:700;color:var(--text);background:rgba(255,255,255,.04)}
+td{color:var(--muted);height:20px}
+.lower{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px;margin-top:8px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 10px;min-width:0}
+.panel h2{margin:0 0 5px;font-size:13px}
+.done2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.labtab th,.labtab td{font-size:11px}
+.bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:8px;margin-top:8px}
+.oqgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;margin:0;padding:0;list-style:none;font-size:11px}
+.oqgrid strong{color:var(--gold);font-weight:700;white-space:nowrap}
+.pagefoot{color:var(--muted);font-size:11px;margin:6px 0 0}
+.arrow{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="ident">
+      <p class="eyebrow">WVR-251 · Blank 7 · support-channel explainer · not the app</p>
+      <h1>Blank 7: can a stuck teacher reach anyone at 9pm Sunday?</h1>
+    </div>
+    <p class="framing" id="framing" data-framing><b>Brief framing (PM framing, not Jah’s, not a Decision):</b> support-channel decision plus a measurement protocol, not a buildable help entry point (not asked for by the issue).</p>
+  </header>
+
+  <div class="banner" id="banner">
+    <p class="banner-text" id="bannerText"><span class="b1">Issue quotes here are issue text, not Jah verbatim. Defaults are marked default, pending Jah — not his decisions. Open items are waiting on Jah.</span><span class="b2"> This file is a protocol explainer, not the app. No channel, responder, or date is chosen.</span></p>
+    <button type="button" class="banner-tog" id="bannerTog" aria-expanded="true" aria-controls="bannerText">Collapse</button>
+  </div>
+
+  <div class="steps">
+    <section class="step" id="s1" aria-labelledby="h1">
+      <h2 id="h1"><span class="num">1</span> Decide <span class="muted" style="font-weight:400;font-size:11px">before anything is published</span></h2>
+      <div class="box warnbox" id="openDecisions">
+        <div class="kicker"><h3 style="margin:0">Open decisions</h3><span class="open">Waiting on Jah</span></div>
+        <ul>
+          <li>Which one channel: email address, form, chat, phone, or something else (options not decided) (OQ-1).</li>
+          <li>Who answers, staffing, cost, and when they are available, including Sunday night (OQ-2).</li>
+          <li>What response expectation is stated to teachers. It must match who is actually available and what staffing and cost allow (OQ-3).</li>
+          <li>What the teacher gets if nobody answers: no-reply fallback, owned by Jah (OQ-11).</li>
+        </ul>
+      </div>
+      <div class="box" id="strawman">
+        <div class="kicker"><h3 style="margin:0">Straw-man</h3><span class="issue">Issue text</span><span class="issue">Straw-man</span></div>
+        <p>Issue text: “Straw-man target: under 12 hours.” A proposal to react to, not a decided target, SLA, or promise (OQ-3).</p>
+      </div>
+      <p class="ex">No channel is published and nothing is promised to teachers until these are decided or deferred by Jah in writing.</p>
+    </section>
+
+    <section class="step" id="s2" aria-labelledby="h2">
+      <h2 id="h2"><span class="num">2</span> Publish and let teachers know</h2>
+      <div class="box">
+        <div class="kicker"><h3 style="margin:0">Real-world work</h3><span class="issue">Issue text · “Done when”</span></div>
+        <ul>
+          <li>The channel exists: the one channel has actually been published and can receive a teacher’s request.</li>
+          <li>Teachers know about it.</li>
+        </ul>
+      </div>
+      <div class="box">
+        <div class="kicker"><h3 style="margin:0">How teachers are told</h3><span class="open">Open (OQ-6)</span></div>
+        <p>Not specified. An in-app help entry point is not asked for (OQ-9); it would be a separate build decision.</p>
+      </div>
+    </section>
+
+    <section class="step" id="s3" aria-labelledby="h3s">
+      <h2 id="h3s"><span class="num">3</span> Measure time to first reply</h2>
+      <div class="box" id="logBox">
+        <div class="kicker"><h3 style="margin:0">Request log</h3><span class="issue" id="logLabel">Proposed columns, not issue text</span></div>
+        <table id="logTable" aria-label="Request log, proposed columns, not issue text">
+          <thead><tr><th>Request code</th><th>Request received (time)</th><th>First reply (time)</th><th>Time to first reply</th><th>Day and time of request</th><th>Notes</th></tr></thead>
+          <tbody><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>
+        </table>
+        <p class="ex">One row per request. No sample requests are filled in. <span class="def">Default, pending Jah</span> request codes only in every column, including Notes: no teacher names, student details, or emails (OQ-10).</p>
+      </div>
+      <div class="box" id="clock">
+        <div class="kicker"><h3 style="margin:0">Clock definitions</h3><span class="open">Open (OQ-4)</span></div>
+        <p>Start: when the teacher sends, or when the channel receives. End (“first reply”): see default. Hours: wall-clock, or only staffed hours. All written down before measuring.</p>
+        <p class="ex"><span class="def">Default, pending Jah</span> an automatic acknowledgement does not stop the clock and does not count as reaching someone (OQ-4). “First reply” here means the reply that stops the clock; under this default, a human reply.</p>
+      </div>
+    </section>
+
+    <section class="step" id="s4" aria-labelledby="h4">
+      <h2 id="h4"><span class="num">4</span> Write the number down</h2>
+      <div class="box" id="numberBox">
+        <div class="kicker"><h3 style="margin:0">Parent rule</h3><span class="issue">Parent issue text</span></div>
+        <p>“Close a child only when the number exists in writing, not when the instrumentation ships.”</p>
+      </div>
+      <div class="box okbox" id="titleTie">
+        <h3>Tied to the title question</h3>
+        <p>The written result must say whether Sunday-night requests were counted separately and, if so, give the Sunday-night time to first reply on its own (OQ-7). “9pm Sunday” is the moment in the title; the window around it is not defined.</p>
+        <p class="ex">A reply within the straw-man “under 12 hours” (issue text, not a decision) can still mean nobody was reachable at 9pm Sunday.</p>
+      </div>
+      <p class="ex">Where the number is written, and in what form, is open (OQ-5).</p>
+    </section>
+  </div>
+
+  <div class="lower">
+    <section class="panel" id="doneSection" aria-labelledby="hDone">
+      <h2 id="hDone">Two kinds of done — kept separate</h2>
+      <div class="done2">
+        <div class="box" id="specDone">
+          <h3>This pass’s spec is done when</h3>
+          <p>The spec for the support-channel decisions and the measurement protocol, and its explainer, are written, red-teamed, reviewed, and handed off, with every open question listed for Jah.</p>
+        </div>
+        <div class="box warnbox" id="issueDone">
+          <div class="kicker"><h3 style="margin:0">The issue is done when</h3><span class="issue">Issue text · “Done when”</span></div>
+          <p>Real-world work: the channel exists, teachers know about it, and time-to-first-reply is being recorded. Parent issue text: the number exists in writing.</p>
+        </div>
+      </div>
+      <p class="ex" id="openNote">A finished spec does not make the issue done. <strong style="color:var(--text)">Recording a question as open does not satisfy “the channel exists”</strong>, “teachers know about it”, or “the number exists in writing”. “Recorded as open” only means a question is still waiting on Jah.</p>
+    </section>
+
+    <section class="panel" id="labels" aria-labelledby="hLabels">
+      <h2 id="hLabels">Labels and what they mean</h2>
+      <table class="labtab">
+        <tbody>
+          <tr><th>“the channel exists”</th><td>The one channel has actually been published and can receive a teacher’s request. Real-world work.</td></tr>
+          <tr><th>“recorded as open”</th><td>A question is still waiting on Jah. It is not progress on the issue’s “Done when”.</td></tr>
+          <tr><th>“first reply”</th><td>The reply that stops the clock. <span class="def">Default, pending Jah</span> a human reply, not an automatic acknowledgement (OQ-4).</td></tr>
+          <tr><th>“9pm Sunday”</th><td>The moment in the issue title. The window around it is not defined (OQ-7).</td></tr>
+          <tr><th>Framing label</th><td><b>Brief framing (PM framing, not Jah’s, not a Decision)</b>. Never labeled “Decision”.</td></tr>
+          <tr><th>“Proposed columns, not issue text”</th><td>The log table is a proposal from this brief, not something the issue specifies.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <div class="bottom">
+    <section class="panel" id="guardrail" aria-labelledby="hGuard">
+      <h2 id="hGuard">Support-minutes guardrail — separate measure</h2>
+      <p><span class="issue">Issue text</span> “Support minutes per active teacher is a guardrail, not a vanity number.” It is a second measure, separate from time to first reply, and it is not part of “Done when”. How it is defined or measured is open (OQ-8).</p>
+    </section>
+    <section class="panel" id="oqs" aria-labelledby="hOq">
+      <h2 id="hOq">Open questions — waiting on Jah</h2>
+      <ol class="oqgrid">
+        <li><strong>OQ-1</strong> Which one channel? Email address, form, chat, phone, or something else (options not decided).</li>
+        <li><strong>OQ-2</strong> Who answers, with what staffing and cost, and when are they available, including Sunday night?</li>
+        <li><strong>OQ-3</strong> What response expectation is stated? It must match who is available and what staffing and cost allow.</li>
+        <li><strong>OQ-4</strong> Clock start, clock end (“first reply”), wall-clock vs staffed hours. <span class="def">Default, pending Jah</span> an automatic acknowledgement does not stop the clock.</li>
+        <li><strong>OQ-5</strong> Where the log is kept, and where the number is written down.</li>
+        <li><strong>OQ-6</strong> How do teachers come to know about the channel?</li>
+        <li><strong>OQ-7</strong> What counts as “9pm Sunday”, and does the written result answer the title question?</li>
+        <li><strong>OQ-8</strong> Support minutes per active teacher: a guardrail; how defined, and is it part of this issue?</li>
+        <li><strong>OQ-9</strong> Is an in-app help entry point wanted later? That would be a separate build decision.</li>
+        <li><strong>OQ-10</strong> What is kept from a request? <span class="def">Default, pending Jah</span> request codes only, including Notes.</li>
+        <li><strong>OQ-11</strong> No-reply fallback: what does a teacher get if nobody answers? For example an automatic acknowledgement, a help article, or a message saying when a reply will come. Owned by Jah; not decided.</li>
+      </ol>
+    </section>
+  </div>
+  <p class="pagefoot">Protocol explainer only. Nothing is published from this file, and no channel is chosen. The no-reply fallback is open (OQ-11).</p>
+</div>
+<script>
+(function(){
+  var b = document.getElementById('banner');
+  var t = document.getElementById('bannerTog');
+  t.addEventListener('click', function(){
+    var c = b.classList.toggle('collapsed');
+    t.setAttribute('aria-expanded', c ? 'false' : 'true');
+    t.textContent = c ? 'Expand' : 'Collapse';
+  });
+})();
+</script>
+</body>
+</html>
