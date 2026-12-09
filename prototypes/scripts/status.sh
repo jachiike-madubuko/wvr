@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manage prototypes/<issue-id>/STATUS.md for the daily Weavr prototype loop.
-# Round 3 and above are refused (non-zero exit, file unchanged).
+# Round 2 and above are refused (non-zero exit, file unchanged): the loop is capped at one round per run (Jah, Dec 8, 2026).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,18 +12,18 @@ usage() {
   cat <<'EOF'
 Usage:
   prototypes/scripts/status.sh init <issue-id> [--link <url>]
-  prototypes/scripts/status.sh set  <issue-id> [--stage <stage>] [--round <0-2>]
+  prototypes/scripts/status.sh set  <issue-id> [--stage <stage>] [--round <0-1>]
                                    [--waiting-on <name>] [--link <url>]
   prototypes/scripts/status.sh show <issue-id>
   prototypes/scripts/status.sh self-test
 
 Stages: stories, redteam, build, test, improve, sent, decided
-Rounds: 0, 1, or 2. Round 3 is refused.
+Rounds: 0 or 1. Round 2 and higher are refused (one round per run).
 
 Examples:
   prototypes/scripts/status.sh init WVR-228
   prototypes/scripts/status.sh set WVR-228 --stage redteam --waiting-on "Petey Pablo"
-  prototypes/scripts/status.sh set WVR-228 --round 3    # refused, exit 1
+  prototypes/scripts/status.sh set WVR-228 --round 2    # refused, exit 1
   prototypes/scripts/status.sh self-test
 EOF
 }
@@ -207,17 +207,17 @@ cmd_set() {
 
   if [[ -n "$round" ]]; then
     if [[ ! "$round" =~ ^[0-9]+$ ]]; then
-      die "round must be 0, 1, or 2 (got: $round)"
+      die "round must be 0 or 1 (got: $round)"
     fi
-    if (( 10#$round >= 3 )); then
-      echo "error: round ${round} is refused. The prototype loop allows at most two rounds (0, 1, or 2). STATUS.md was not changed." >&2
+    if (( 10#$round >= 2 )); then
+      echo "error: round ${round} is refused. The prototype loop is capped at one round per run (0 or 1); there is no second round. STATUS.md was not changed." >&2
       exit 1
     fi
     if (( 10#$round < 0 )); then
-      die "round must be 0, 1, or 2 (got: $round)"
+      die "round must be 0 or 1 (got: $round)"
     fi
-    # After the numeric checks, only 0, 1, and 2 remain for single-digit input.
-    # (10, 11, … are already refused by the >= 3 test.)
+    # After the numeric checks, only 0 and 1 remain.
+    # (2, 3, … are already refused by the >= 2 test.)
   fi
 
   if [[ -n "$stage" ]]; then
@@ -278,18 +278,22 @@ cmd_self_test() {
   PROTOTYPES_ROOT="$tmp" "$script" set WVR-999 --stage redteam --waiting-on "Petey Pablo" >/dev/null
   assert_eq "set stage" "redteam" "$(get_field "${tmp}/WVR-999/STATUS.md" "stage")"
   assert_eq "set waiting_on" "Petey Pablo" "$(get_field "${tmp}/WVR-999/STATUS.md" "waiting_on")"
-  # set round 1 then 2
+  # set round 1
   PROTOTYPES_ROOT="$tmp" "$script" set WVR-999 --round 1 --stage build >/dev/null
   assert_eq "round 1" "1" "$(get_field "${tmp}/WVR-999/STATUS.md" "round")"
-  PROTOTYPES_ROOT="$tmp" "$script" set WVR-999 --round 2 --stage test >/dev/null
-  assert_eq "round 2" "2" "$(get_field "${tmp}/WVR-999/STATUS.md" "round")"
+  # round 2 refused, file unchanged
+  current="$(get_field "${tmp}/WVR-999/STATUS.md" "round")"
+  rc=0
+  PROTOTYPES_ROOT="$tmp" "$script" set WVR-999 --round 2 >"${tmp}/round2.out" 2>"${tmp}/round2.err" || rc=$?
+  [[ "$rc" -ne 0 ]] || die "self-test failed: round 2 should have exited non-zero"
+  grep -q "refused" "${tmp}/round2.err" || die "self-test failed: round 2 error should mention 'refused'"
+  assert_eq "round unchanged after 2" "$current" "$(get_field "${tmp}/WVR-999/STATUS.md" "round")"
   # invalid stage should fail and leave values
   rc=0
   PROTOTYPES_ROOT="$tmp" "$script" set WVR-999 --stage not-a-stage >/dev/null 2>"${tmp}/stage.err" || rc=$?
   [[ "$rc" -ne 0 ]] || die "self-test failed: invalid stage should have been refused"
-  assert_eq "stage unchanged after invalid" "test" "$(get_field "${tmp}/WVR-999/STATUS.md" "stage")"
+  assert_eq "stage unchanged after invalid" "build" "$(get_field "${tmp}/WVR-999/STATUS.md" "stage")"
   # round 3 refused, file unchanged
-  current="$(get_field "${tmp}/WVR-999/STATUS.md" "round")"
   rc=0
   PROTOTYPES_ROOT="$tmp" "$script" set WVR-999 --round 3 >"${tmp}/round3.out" 2>"${tmp}/round3.err" || rc=$?
   [[ "$rc" -ne 0 ]] || die "self-test failed: round 3 should have exited non-zero"
@@ -299,7 +303,7 @@ cmd_self_test() {
   rc=0
   PROTOTYPES_ROOT="$tmp" "$script" set WVR-999 --round 4 >/dev/null 2>"${tmp}/round4.err" || rc=$?
   [[ "$rc" -ne 0 ]] || die "self-test failed: round 4 should have been refused"
-  assert_eq "round unchanged after 4" "2" "$(get_field "${tmp}/WVR-999/STATUS.md" "round")"
+  assert_eq "round unchanged after 4" "1" "$(get_field "${tmp}/WVR-999/STATUS.md" "round")"
   echo "self-test passed"
 }
 

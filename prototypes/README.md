@@ -1,6 +1,6 @@
 # prototypes/
 
-Isolated, low-fidelity prototype loop for Weavr. Jah verified this loop on 25 Nov 2026 (America/Denver) and asked us to set it up here.
+Isolated, low-fidelity prototype loop for Weavr. Jah verified this loop on 25 Nov 2026 (America/Denver) and asked us to set it up here. On 8 Dec 2026 (America/Denver) Jah approved new limits: one round per run and 2 variations.
 
 **The main app is never touched.** Work in this folder must not edit `src/`, `db/`, `e2e/`, `tests/`, the repo-root `scripts/`, `seed/`, app config, or deploy config. This folder is also distinct from the read-only rebuild references in `seed/previews/`.
 
@@ -8,13 +8,13 @@ Each variation is a self-contained static HTML file. No imports from the app (`s
 
 ## The loop (7 steps)
 
-1. **Daily Linear pick and user stories (WVR.dev).** A morning pass over Weaver Linear issues picks one or two that are ready and expands each into user stories in `stories.md`.
-2. **Red team (Petey Pablo).** Petey pokes holes in the stories. WVR.dev revises them before anything goes to Proto. Findings live in `redteam.md`.
-3. **Build (Proto Bot).** Proto builds two or three isolated, low-fidelity HTML variations under `v1/`, `v2/`, `v3/`. Each `index.html` is self-contained and phone-friendly.
-4. **Test (Sequoia).** WVR.dev writes a checklist from the stories into `checklist.md`. Sequoia tests every variation against it and records results in `results.md`.
-5. **Second round only if needed (maximum two rounds).** Proto revises from the results and Sequoia retests. Two rounds is the cap. `scripts/status.sh` refuses to set round 3 (non-zero exit).
-6. **Team improvement chat after each round.** WVR.dev, Petey Pablo, Proto Bot, and Sequoia talk through how to improve the process. WVR.dev writes the plan in `improvements.md` and sends it to Jah to verify.
-7. **Top variations sent to Jah.** WVR.dev sends phone-ready links, what each variation tests, and the test results. Jah's pick and notes go back into the Linear issue, and `STATUS.md` moves to `decided`.
+1. **Daily Linear pick and user stories (WVR.dev).** A daily pass around 6 AM MT over Weaver Linear issues picks one or two that are ready and expands each into user stories in `stories.md`.
+2. **Red team (Petey Pablo).** One pass: Petey pokes holes in the stories. WVR.dev revises them before anything goes to Proto. Findings live in `redteam.md`.
+3. **Build (Proto Bot).** Proto builds exactly 2 isolated, low-fidelity HTML variations under `v1/` and `v2/`. There is no revision round. Each `index.html` is self-contained and phone-friendly.
+4. **Test (Sequoia).** WVR.dev writes a checklist from the stories into `checklist.md`. Sequoia runs one QA pass, testing every variation against it at desktop 1280×800, and records results and a ranking in `results.md`.
+5. **One round per run (no second round).** Each run is exactly one round. There is no revision round and no second round. `scripts/status.sh` refuses to set round 2 or higher (non-zero exit).
+6. **Improvement note after the round.** WVR.dev writes one short note in `improvements.md` and sends it to Jah to verify. Bot-to-bot messages are kept to the minimum the loop needs, with no extra check-ins or FYIs.
+7. **Top variations sent to Jah.** WVR.dev sends tappable html-preview.github.io links, what each variation tests, and the test results. Jah's pick and notes go back into the Linear issue, and `STATUS.md` moves to `decided`.
 
 ## Folder layout
 
@@ -40,7 +40,6 @@ prototypes/
     improvements.md
     v1/ index.html
     v2/ index.html
-    v3/ index.html
 ```
 
 Create an issue folder with the status script, not by editing `_template/` in place:
@@ -60,7 +59,7 @@ That copies `_template/` to `prototypes/WVR-228/`, fills in the issue id, and se
 | `issue_id` | Linear id, for example `WVR-228` |
 | `issue_link` | URL of that issue |
 | `stage` | `stories` \| `redteam` \| `build` \| `test` \| `improve` \| `sent` \| `decided` |
-| `round` | `0`, `1`, or `2` only. `0` is stories and red team before the first build. `1` is the first build and test. `2` is the revision and retest. |
+| `round` | `0` or `1` only. `0` is stories and red team before the build. `1` is the single build and test round. `scripts/status.sh` refuses `2` and higher. |
 | `waiting_on` | Who the folder is waiting on (WVR.dev, Petey Pablo, Proto Bot, Sequoia, or Jah) |
 | `updated` | Timestamp in America/Denver |
 
@@ -79,10 +78,10 @@ prototypes/scripts/status.sh set WVR-228 --stage test --waiting-on Sequoia
 # Print the current frontmatter
 prototypes/scripts/status.sh show WVR-228
 
-# Round 3 is refused and leaves the file unchanged (exit status is non-zero)
-prototypes/scripts/status.sh set WVR-228 --round 3
+# Round 2 and higher are refused and leave the file unchanged (exit status is non-zero)
+prototypes/scripts/status.sh set WVR-228 --round 2
 
-# Tiny self-test (creates a temp copy, asserts init / set / round-3 refusal, then deletes it)
+# Tiny self-test (creates a temp copy, asserts init / set / round-2 refusal, then deletes it)
 prototypes/scripts/status.sh self-test
 ```
 
