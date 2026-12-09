@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WVR-249 · Blank 5 v2 side-by-side comparison</title>
+<style>
+:root{--page:#0b1020;--panel:#111728;--text:#f6f1ea;--muted:#8892b0;--accent:#58b6fa;--line:rgba(255,255,255,.1);--gold:#f2c14e;--during:#f0a35e}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--text);font:12px/1.28 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button,textarea{font:inherit;color:inherit}
+.wrap{max-width:1232px;margin:0 auto;padding:6px 24px 10px}
+.titlerow{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.eyebrow{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0;white-space:nowrap;flex:1 0 100%}
+h1{font-size:19px;line-height:1.15;margin:1px 0 0;font-weight:700;white-space:nowrap}
+.framing{border:1px dashed rgba(242,193,78,.55);background:rgba(242,193,78,.06);border-radius:10px;padding:4px 10px;margin:5px 0 0;font-size:11.5px}
+.framing p{margin:0}
+.framing b{color:var(--gold)}
+.banner{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:1px 6px 1px 12px;color:var(--muted);font-size:11.5px;background:rgba(255,255,255,.02);margin:5px 0}
+.banner-text{flex:1;min-width:0;margin:0}
+.banner.collapsed .b2{display:none}
+.banner-tog{flex:none;min-height:36px;min-width:84px;border:1px solid var(--line);background:transparent;border-radius:8px;color:var(--muted);cursor:pointer;font-size:12.5px;white-space:nowrap}
+.banner-tog:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px 10px;min-width:0}
+.panel h2{margin:0;font-size:13px}
+h3{margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.kicker{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.issue,.open,.prop{display:inline-flex;align-items:center;min-height:18px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.open{border-color:rgba(240,163,94,.55);color:var(--during)}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th,td{border:1px solid var(--line);padding:2px 5px;text-align:left;vertical-align:top;font-weight:400}
+th{font-weight:700;background:rgba(255,255,255,.04)}
+.issuetab th:first-child{white-space:nowrap;width:1%}
+code{font:inherit}
+.cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px;margin-top:6px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.box{border:1px solid var(--line);border-radius:9px;padding:4px 8px}
+.box p{margin:0}
+.rule{border-color:rgba(88,182,250,.4);background:rgba(88,182,250,.06)}
+mark{background:rgba(242,193,78,.28);color:var(--text);border-radius:3px;padding:0 2px}
+.cap{margin:4px 0 0;font-size:11px;color:var(--muted)}
+.cap b{color:var(--text)}
+ol.cards,ol.also,ul.items{list-style:none;margin:0;padding:0}
+ol.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px}
+li.card{border:1px solid var(--line);border-radius:10px;padding:5px 8px;background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:3px;font-size:11px}
+li.card p{margin:0}
+.qh strong,.oqn{color:var(--gold);font-weight:700;white-space:nowrap}
+.from{color:var(--muted)}
+.ans{margin-top:auto;display:flex;flex-direction:column;gap:2px}
+.ans label{font-weight:700;font-size:11px}
+.ans label span{font-weight:400;color:var(--muted);margin-left:6px}
+textarea{width:100%;height:46px;resize:none;background:#0b1020;border:1px solid rgba(255,255,255,.28);border-radius:8px;padding:4px 6px;font-size:12px}
+ol.also{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px;font-size:11px}
+ol.also li{border:1px solid var(--line);border-radius:10px;padding:5px 8px}
+.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px}
+.cmp h3{margin-top:5px;color:var(--muted)}
+ul.items{display:grid;gap:3px;font-size:11px}
+ul.items li{border-left:2px solid var(--line);padding:0 0 0 6px}
+.pagefoot{color:var(--muted);font-size:11px;margin:6px 0 0}
+#oq8 textarea{height:40px}
+.done{font-weight:700;margin:6px 0 0;font-size:11.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="titlerow">
+      <p class="eyebrow">WVR-249 · Blank 5 · v2 · side-by-side comparison · not the app</p>
+      <h1>Blank 5: cost per packet, and the margin it implies</h1>
+      <span class="issue">Issue title (issue text)</span>
+    </div>
+    <div class="framing"><p id="framing" data-framing><b>Brief framing (PM framing, not Jah&#x27;s, not a Decision):</b> WVR-249 is a cost-and-margin issue (cost per packet, and the margin it implies): "log token counts per generate, multiply by the current rate card, surface cost per packet in <code>/admin/usage</code>." (issue text; the issue's job; this pass does not log token counts, multiply by a rate card, or surface cost per packet). The intended output is cost per packet as a number on screen and gross margin at $96/yr (child's issue text, not a decided target) stated in writing, not an app feature.</p></div>
+  </header>
+  <div class="banner" id="banner">
+    <p class="banner-text" id="bannerText"><span class="b1">Issue quotes here are issue text, not Jah verbatim. This file shows no cost figure or margin, logs no token counts, and assigns no owner. "packet", "rate card", "gross margin", and "a number on screen" are not given meanings. Every "Jah's answer" field is empty and saves nowhere. </span><span class="b2">This file is a side-by-side comparison with one answer field, not the app, not an <code>/admin/usage</code> mock, and not a cost chart. Defaults: none proposed; any default would be labeled default, pending Jah.</span></p>
+    <button type="button" class="banner-tog" id="bannerTog" aria-expanded="true" aria-controls="bannerText">Collapse</button>
+  </div>
+  <section class="panel" id="issueText" aria-labelledby="hIssue">
+      <div class="kicker"><h2 id="hIssue">The issue, in full</h2><span class="issue">Issue text</span></div>
+      <table class="issuetab" data-issue-quote><tbody><tr><th>Blocks</th><td>gross margin is unknown, which makes the $96/yr Teacher Pro price unverifiable and the whole revenue model a placeholder.</td></tr><tr><th>How to learn it</th><td>log token counts per generate, multiply by the current rate card, surface cost per packet in <code>/admin/usage</code>. <code>cost.ts</code> already exists — this is wiring, not research.</td></tr><tr><th>Done when</th><td>cost per packet is a number on screen and gross margin at $96/yr is stated in writing.</td></tr></tbody></table>
+    </section>
+  <div class="cmp">
+    <section class="panel" id="colCost" aria-labelledby="hCost">
+      <div class="kicker"><h2 id="hCost">Cost per packet (question)</h2><span class="prop">Proposed layout, not issue text</span></div>
+      <h3>Issue sentences that mention it</h3>
+      <ul class="items"><li><b>Title (issue text):</b> "Blank 5: cost per packet, and the margin it implies"</li><li><b>How to learn it (issue text):</b> "log token counts per generate, multiply by the current rate card, surface cost per packet in <code>/admin/usage</code>."</li><li><b>Done when (issue text):</b> "cost per packet is a number on screen and gross margin at $96/yr is stated in writing." <span class="issue">child's issue text, not a decided target</span></li></ul>
+      <h3>Open questions (number and question only)</h3>
+      <ul class="items"><li id="cmpoq1"><span class="oqn">OQ-1</span> What is a "packet", and what does "cost per packet" count?</li><li id="cmpoq2"><span class="oqn">OQ-2</span> What are "token counts per generate" and "the current rate card"?</li><li id="cmpoq4"><span class="oqn">OQ-4</span> What does "a number on screen" mean, and where is cost per packet shown?</li></ul>
+      <h3>In this brief</h3>
+      <ul class="items"><li>Cost per packet on screen: not recorded.</li></ul>
+    </section>
+    <section class="panel" id="colMargin" aria-labelledby="hMargin">
+      <div class="kicker"><h2 id="hMargin">Gross margin at $96/yr (question; child's issue text, not a decided target)</h2><span class="prop">Proposed layout, not issue text</span></div>
+      <h3>Issue sentences that mention it</h3>
+      <ul class="items"><li><b>Title (issue text):</b> "Blank 5: cost per packet, and the margin it implies"</li><li><b>Blocks (issue text):</b> "gross margin is unknown, which makes the $96/yr Teacher Pro price unverifiable and the whole revenue model a placeholder." <span class="issue">child's issue text, not a decided target</span></li><li><b>Done when (issue text):</b> "cost per packet is a number on screen and gross margin at $96/yr is stated in writing." <span class="issue">child's issue text, not a decided target</span></li></ul>
+      <h3>Open questions (number and question only)</h3>
+      <ul class="items"><li id="cmpoq3"><span class="oqn">OQ-3</span> What is "gross margin", and how does it relate to cost per packet and $96/yr? <span class="issue">$96/yr: child's issue text, not a decided target</span></li><li id="cmpoq5"><span class="oqn">OQ-5</span> Where is gross margin at $96/yr "stated in writing"? <span class="issue">$96/yr: child's issue text, not a decided target</span></li></ul>
+      <h3>In this brief</h3>
+      <ul class="items"><li>Gross margin stated in writing: not recorded.</li></ul>
+    </section>
+  </div>
+  <div style="margin-top:8px"><section class="panel" id="closeRule" aria-labelledby="hClose">
+      <div class="kicker"><h2 id="hClose">This child's "Done when", next to the parent close rule</h2><span class="open">Which governs: open (parent WVR-244 OQ-9)</span></div>
+      <div class="pair">
+        <div class="box" id="childDone"><div class="kicker"><span class="issue">Child's issue text, not a decided target</span></div><h3>This child's own "Done when"</h3><p>"cost per packet is <mark>a number on screen</mark> and gross margin at $96/yr is stated in writing."</p></div>
+        <div class="box rule" id="parentRule"><div class="kicker"><span class="issue">Parent issue text</span></div><h3>Parent WVR-244 close rule</h3><p>"Close a child only when the number exists <mark>in writing</mark>, not when the instrumentation ships."</p></div>
+      </div>
+      <p class="cap" id="diffNote"><b>Difference marked:</b> this child says "a number on screen"; the parent says "in writing". Whether one counts as the other is not stated (OQ-8).</p><div class="box" id="oq8" style="margin-top:6px"><ol class="cards" style="grid-template-columns:1fr;margin:0"><li class="card" id="card8" style="border:0;padding:0;background:none"><div class="qh"><strong>OQ-8</strong> <b>Which governs, the parent close rule or this child's "Done when"?</b></div>
+        <p class="body">This is parent WVR-244 OQ-9, still open for Jah. This child's "Done when" (child's issue text): "cost per packet is a number on screen and gross margin at $96/yr is stated in writing." The parent close rule (parent issue text): "Close a child only when the number exists in writing, not when the instrumentation ships." Whether "a number on screen" counts as "the number exists in writing", whether both parts of the child's "Done when" are needed, and whether cost per packet or the margin is "the number", are not stated. Not resolved here. The parent rule is not weakened by this child's wording until Jah says so.</p>
+        <div class="ans"><label for="ans8">Jah's answer <span>empty</span></label><textarea id="ans8" name="ans8" rows="2"></textarea></div></li></ol></div>
+    </section></div>
+  <section class="panel" id="also" aria-labelledby="hAlso" style="margin-top:8px">
+    <div class="kicker"><h2 id="hAlso">Also open</h2><span class="open">Waiting on Jah</span><span class="issue">No answer fields here</span></div>
+    <ol class="also"><li id="also6"><span class="oqn">OQ-6</span> <b>Does "<code>cost.ts</code> already exists — this is wiring, not research." change anything for this pass?</b> Issue text, inside "How to learn it": "<code>cost.ts</code> already exists — this is wiring, not research." Whether <code>cost.ts</code> exists in the Clean Rebuild is not confirmed: no <code>cost.ts</code> file or text was found on any branch of the local <code>wvr</code> checkout, while a box copy of the older <code>weaver-v0</code> repo has <code>web/src/lib/generation/cost.ts</code>. The database column <code>inference_cost_usd</code> on <code>public.variation_sets</code> is a repo look-alike, not a cost per packet on screen and not a written gross margin. Whether any of these bears on this pass, and whether "wiring, not research" bears on closing, are not stated.</li><li id="also7"><span class="oqn">OQ-7</span> <b>Who owns this blank?</b> Parent issue text: "None of them has an owner, which is how they have stayed blank since August." No owner is named. Do not assign one.</li><li id="also9"><span class="oqn">OQ-9</span> <b>How does this cost and margin relate to the other blanks?</b> The parent lists them as separate blanks. Blank 6 (WVR-250) is "Willingness to pay", and the parent's table says "The entire bottoms-up ARR path rests on it"; whether the $96/yr price in this blank (child's issue text, not a decided target) bears on blank 6 is not stated. This brief treats that as out of scope for this pass.</li></ol>
+  </section>
+  <p class="done" id="notDone">A finished prototype or spec does not make the issue done.</p>
+  <p class="pagefoot">Explainer only. This file shows no cost figure or margin, assigns no owner, closes no child, and changes no Linear status. No defaults are proposed in this brief.</p>
+</div>
+<script>
+(function(){var b=document.getElementById('banner'),t=document.getElementById('bannerTog');t.addEventListener('click',function(){var c=b.classList.toggle('collapsed');t.textContent=c?'Expand':'Collapse';t.setAttribute('aria-expanded',String(!c));});})();
+</script>
+</body>
+</html>
