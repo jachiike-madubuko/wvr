@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WVR-250 · Blank 6 v2 five-row log</title>
+<style>
+:root{--page:#f3f3f1;--panel:#fff;--text:#1d1d1d;--muted:#5d5d5d;--line:#8a8a8a;--soft:#d6d6d2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--text);font:13px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+button,textarea{font:inherit;color:inherit}
+.wrap{max-width:1232px;margin:0 auto;padding:8px 24px 12px}
+.eyebrow{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0;white-space:nowrap}
+.titlerow{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+h1{font-size:21px;line-height:1.15;margin:1px 0 0;white-space:nowrap}
+.framing{border:1px dashed var(--line);background:#fff;border-radius:6px;padding:4px 10px;margin:6px 0 0;font-size:12px}
+.framing p,.note{margin:0}
+.note{font-size:12px;margin-top:5px}
+.banner{display:flex;align-items:center;gap:10px;border:1px solid var(--soft);border-radius:6px;padding:1px 6px 1px 12px;color:var(--muted);font-size:12px;background:#fafaf8;margin:6px 0}
+.banner-text{flex:1;min-width:0;margin:0}
+.banner.collapsed .b2{display:none}
+.banner-tog{flex:none;min-height:36px;min-width:84px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font-size:12.5px;white-space:nowrap}
+button:focus-visible,textarea:focus-visible{outline:3px solid #2468d8;outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:0}
+.panel h2{margin:0;font-size:14px}
+.sr{position:absolute;left:-9999px}
+h3{margin:0 0 3px;font-size:11px;font-weight:700;letter-spacing:.02em}
+.kicker{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
+.chip{display:inline-flex;align-items:center;min-height:18px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{border:1px solid var(--line);padding:4px 7px;text-align:left;vertical-align:top;font-weight:400}
+th{font-weight:700;background:#ecece8}
+td p{margin:0 0 4px}td p:last-child{margin:0}
+.issuetab th:first-child{white-space:nowrap;width:1%}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.box{border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:#fff}
+.box p{margin:0}
+.rule{background:#ecece8}
+.cap{margin:5px 0 0;font-size:11.5px;color:var(--muted)}
+.main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px;margin-top:6px;align-items:start}
+.side{display:grid;gap:8px}
+.stepline{display:flex;align-items:baseline;gap:10px;margin:0 0 8px}
+.step{font-size:15px;font-weight:700}
+.offerbox{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 10px;background:#fafaf8}
+#offerText{margin:0;font-size:24px;font-weight:700}
+#offerCaption{margin:2px 0 0;font-size:11px;color:var(--muted)}
+.lbl{display:block;font-weight:700;font-size:12px;margin:0 0 3px}
+.mockfield{height:40px;border:2px dashed var(--line);border-radius:6px;background:repeating-linear-gradient(45deg,#f1f1ee,#f1f1ee 8px,#e8e8e4 8px,#e8e8e4 16px);display:flex;align-items:center;padding:0 10px;color:var(--muted);font-size:11.5px;margin-bottom:10px}
+.yn{display:flex;gap:12px;margin:0 0 4px}
+.yn button{min-width:110px;min-height:40px;border:2px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font-size:14px;font-weight:700}
+.yn button[aria-checked="true"]{background:#222;color:#fff}
+.ynnote{margin:0 0 10px;font-size:12px;font-weight:700}
+textarea{width:100%;height:56px;resize:none;background:#fff;border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:13px}
+.empty{font-weight:400;color:var(--muted);margin-left:6px}
+.surv{border:2px solid var(--text);border-radius:8px;padding:8px 14px;margin:0 0 8px;background:#fff}
+.surv p.line{margin:0;font-size:20px;font-weight:700;line-height:1.25}
+.log th,.log td{font-size:13px;padding:6px 8px}
+.log td.out{width:20%}
+.log th.t{width:11%}
+.cnt{margin:6px 0 0;font-size:13px;font-weight:700}
+.bot{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px;margin-top:8px;align-items:start}
+.done{font-weight:700;margin:6px 0 0;font-size:12.5px}
+.pagefoot{color:var(--muted);font-size:11.5px;margin:6px 0 0}
+code{font:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">WVR-250 · Blank 6 · v2 · the record of five asks · not the app</p>
+    <div class="titlerow"><h1>Blank 6: ask five teachers for money</h1><span class="chip">Issue title (issue text)</span></div>
+    <div class="framing"><p id="framing" data-framing><b>Framing (PM framing, not Jah&#x27;s, not a Decision):</b> two ways to lay out the ask and its record: v1 is the screen a teacher sees during one ask; v2 is the log where the five outcomes get written down. It does not test a price, a payment flow, or any teacher&#x27;s answer.</p></div>
+    <p class="note" id="notRecordedNote">“not recorded” means: not found by this pass; not a statement that it exists nowhere.</p>
+  </header>
+  <div class="banner" id="banner">
+    <p class="banner-text" id="bannerText"><span class="b1">Issue quotes here are issue text, not Jah&#x27;s words. This file shows no teacher response, no outcome and no reason, and records nothing. </span><span class="b2">This file is a five-row log, not the app. The mock card field is not a live payment: it charges nothing, stores nothing, and nothing can be typed in it. Defaults: none proposed; any default would be labeled default, pending Jah.</span></p>
+    <button type="button" class="banner-tog" id="bannerTog" aria-expanded="true" aria-controls="bannerText">Collapse</button>
+  </div>
+  <div class="surv" id="surveyLine"><span class="chip">Issue text</span><p class="line">"Not a survey. Not a willingness-to-pay scale. A yes and a no are both findings; a survey answer is neither."</p></div>
+  <section class="panel" id="logPanel" aria-labelledby="hLog">
+    <div class="kicker"><h2 id="hLog">The record of five asks</h2><span class="chip">Proposed layout, not issue text</span></div>
+    <p class="cap" id="cardNote" style="margin:0 0 6px">The issue calls for "a real card field" (issue text). This prototype has no card field, charges nothing, and stores nothing.</p>
+    <table class="log" id="log"><thead><tr><th>Ask</th><th>Who</th><th>Outcome (yes / no)</th><th>Reason, recorded verbatim</th></tr></thead><tbody><tr><th scope="row">Ask 1</th><td class="t">Teacher 1</td><td class="out" aria-label="Outcome (yes / no), empty"></td><td>not recorded</td></tr><tr><th scope="row">Ask 2</th><td class="t">Teacher 2</td><td class="out" aria-label="Outcome (yes / no), empty"></td><td>not recorded</td></tr><tr><th scope="row">Ask 3</th><td class="t">Teacher 3</td><td class="out" aria-label="Outcome (yes / no), empty"></td><td>not recorded</td></tr><tr><th scope="row">Ask 4</th><td class="t">Teacher 4</td><td class="out" aria-label="Outcome (yes / no), empty"></td><td>not recorded</td></tr><tr><th scope="row">Ask 5</th><td class="t">Teacher 5</td><td class="out" aria-label="Outcome (yes / no), empty"></td><td>not recorded</td></tr></tbody></table>
+    <p class="cnt" id="counter">Asks recorded: not recorded</p>
+  </section>
+  <div class="bot">
+    <section class="panel" id="issueText" aria-labelledby="hIssue">
+      <div class="kicker"><h2 id="hIssue">The issue, in full</h2><span class="chip">Issue text</span></div>
+      <table class="issuetab" data-issue-quote><tbody><tr><th>Blocks</th><td><p>freemium to Teacher Pro at $96/yr is asserted and has never been tested. The entire bottoms-up path to $1M ARR rests on it.</p></td></tr><tr><th>How to learn it</th><td><p>ask five teachers for money. A real ask, with a real number and a real card field.</p><p>Not a survey. Not a willingness-to-pay scale. A yes and a no are both findings; a survey answer is neither.</p></td></tr><tr><th>Done when</th><td><p>five asks have been made and the outcomes are recorded verbatim, including the reasons for each no.</p></td></tr></tbody></table>
+    </section>
+    <section class="panel" id="closeRule" aria-labelledby="hClose">
+      <div class="kicker"><h2 id="hClose">This child's "Done when", next to the parent close rule</h2></div>
+      <div class="pair">
+        <div class="box" id="childDone"><span class="chip">Issue text</span><h3 style="margin-top:4px">This child's own "Done when"</h3><p>"five asks have been made and the outcomes are recorded verbatim, including the reasons for each no."</p></div>
+        <div class="box rule" id="parentRule"><span class="chip">Parent issue text</span><h3 style="margin-top:4px">Parent WVR-244 close rule</h3><p>"Close a child only when the number exists in writing, not when the instrumentation ships."</p></div>
+      </div>
+      <p class="cap" id="governs"><b>Which governs: open (parent WVR-244 OQ-9).</b> This page does not pick one.</p>
+    </section>
+  </div>
+  <p class="done" id="notDone">A finished prototype or spec does not make the issue done.</p>
+  <p class="pagefoot">Explainer only. This file records no ask, no outcome and no reason, assigns no owner, closes no child, and changes no Linear status.</p>
+</div>
+<script>
+(function(){var b=document.getElementById('banner'),t=document.getElementById('bannerTog');t.addEventListener('click',function(){var c=b.classList.toggle('collapsed');t.textContent=c?'Expand':'Collapse';t.setAttribute('aria-expanded',String(!c));});
+var yn=document.getElementById('yesno');if(yn){yn.addEventListener('click',function(e){var x=e.target.closest('button');if(!x)return;[].forEach.call(yn.querySelectorAll('button'),function(y){y.setAttribute('aria-checked',String(y===x));});});}})();
+</script>
+</body>
+</html>
