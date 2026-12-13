@@ -348,6 +348,47 @@ export function buildSwitchTimeline(
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export function isValidUuid(value: string): boolean {
+  return UUID_RE.test(value);
+}
+
+export type SwitchRequestDbRow = {
+  id: string;
+  student_id: string;
+  kind: SwitchKind;
+  from_pack_id: string;
+  to_pack_id: string | null;
+  status?: RequestStatus;
+  scheduled_for?: "next_session" | "next_boundary" | null;
+  decided_at: Date | string | null;
+  applied_at: Date | string | null;
+  created_at: Date | string;
+};
+
+export function rowToSwitchRequest(
+  r: SwitchRequestDbRow,
+  overrides?: {
+    status?: RequestStatus;
+    scheduledFor?: "next_session" | "next_boundary" | null;
+  },
+): SwitchRequest {
+  return {
+    id: r.id,
+    studentId: r.student_id,
+    kind: r.kind,
+    fromPackId: r.from_pack_id,
+    toPackId: r.to_pack_id,
+    status: overrides?.status ?? r.status ?? "pending",
+    scheduledFor:
+      overrides && "scheduledFor" in overrides
+        ? (overrides.scheduledFor ?? null)
+        : (r.scheduled_for ?? null),
+    decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+    appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
+    createdAt: new Date(r.created_at).toISOString(),
+  };
+}
+
 export function validateSwitchSubmitPayload(
   input: unknown,
 ):

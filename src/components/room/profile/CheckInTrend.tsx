@@ -73,7 +73,7 @@ export function CheckInTrend({
             style={{ height: 200 }}
             yScaleDomainMax={1}
           >
-            <Grid horizontal />
+            <Grid />
             <Line dataKey="am" stroke={MINT} strokeWidth={2} />
             <Line dataKey="pm" stroke={CORAL} strokeWidth={2} />
             <XAxis labels={series.rows.map((r) => r.label)} />

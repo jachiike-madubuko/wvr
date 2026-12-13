@@ -1,10 +1,11 @@
 import type { StudentCollectibleRecord } from "@/lib/collectibles/catalog";
 import { withAnonDb } from "@/lib/db";
 import { hashStudentToken } from "@/lib/security/path-tokens";
-import type {
-  PackId,
-  StudentSwitchState,
-  SwitchRequest,
+import {
+  isValidUuid,
+  type PackId,
+  type StudentSwitchState,
+  type SwitchRequest,
 } from "@/lib/switch-requests/model";
 import type { RawPathPayload } from "./deck";
 
@@ -80,15 +81,13 @@ export async function openStudentPath(
   });
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export async function saveStudentPathSession(args: {
   plainToken: string;
   studentId: string;
   progress: unknown;
 }): Promise<Record<string, unknown> | null> {
   const trimmed = args.plainToken.trim();
-  if (!trimmed || !UUID_RE.test(args.studentId)) return null;
+  if (!trimmed || !isValidUuid(args.studentId)) return null;
   const tokenHash = hashStudentToken(trimmed);
 
   return withAnonDb(async (client) => {
@@ -106,7 +105,7 @@ export async function submitStudentSwitchRequest(args: {
   toPackId: PackId;
 }): Promise<SwitchRequest | null> {
   const trimmed = args.plainToken.trim();
-  if (!trimmed || !UUID_RE.test(args.studentId)) return null;
+  if (!trimmed || !isValidUuid(args.studentId)) return null;
   const tokenHash = hashStudentToken(trimmed);
 
   return withAnonDb(async (client) => {
@@ -124,7 +123,7 @@ export async function submitForcedSwitchPick(args: {
   toPackId: PackId;
 }): Promise<SwitchRequest | null> {
   const trimmed = args.plainToken.trim();
-  if (!trimmed || !UUID_RE.test(args.studentId)) return null;
+  if (!trimmed || !isValidUuid(args.studentId)) return null;
   const tokenHash = hashStudentToken(trimmed);
 
   return withAnonDb(async (client) => {

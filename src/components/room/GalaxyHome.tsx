@@ -21,7 +21,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from "react-dom";
 import { StudentAvatarHalo } from "@/components/avatars/StudentAvatar";
 import { nodeLook } from "@/lib/avatars/look";
-import type { EquippedLoadout } from "@/lib/collectibles/catalog";
 import type { RoomPack, RoomStudent } from "@/lib/room/types";
 import {
   interestForPack,
@@ -38,15 +37,13 @@ import {
 import { groupPacing } from "./group-pacing";
 import { GroupPacingBreakdown } from "./GroupPacingBreakdown";
 
-export const OPEN_DELAY_MS = 500;
-export const CLOSE_DELAY_MS = 100;
+const OPEN_DELAY_MS = 500;
+const CLOSE_DELAY_MS = 100;
 
 // Must match the wv-revolve duration in globals.css.
 const REVOLVE_MS = 48_000;
 const POPOVER_W = 224; // matches w-56
 const POPOVER_H_ESTIMATE = 196;
-
-type StudentWithEquipped = RoomStudent & { equipped?: EquippedLoadout };
 
 interface PopoverState {
   student: RoomStudent;
@@ -72,7 +69,7 @@ function DraggableStudentNode({
   onPointerDown,
   onOpenSwitchRequest,
 }: {
-  student: StudentWithEquipped;
+  student: RoomStudent;
   index: number;
   count: number;
   packColor: string;
@@ -206,8 +203,8 @@ function PackCluster({
 }: {
   pack: RoomPack;
   packIndex: number;
-  members: StudentWithEquipped[];
-  activeStudent: StudentWithEquipped | null;
+  members: RoomStudent[];
+  activeStudent: RoomStudent | null;
   isPaused: boolean;
   isBreakdownOpen: boolean;
   onToggleBreakdown: () => void;
@@ -495,7 +492,7 @@ export function GalaxyHome({
   const activePackColor =
     packs.find((p) => p.id === activeStudent?.packId)?.color ?? "#58b6fa";
 
-  const membersByPack = new Map<string, StudentWithEquipped[]>();
+  const membersByPack = new Map<string, RoomStudent[]>();
   for (const stu of students) {
     const list = membersByPack.get(stu.packId) ?? [];
     list.push(stu);
@@ -554,9 +551,7 @@ export function GalaxyHome({
         <div className="flex flex-col items-center gap-1.5 opacity-95">
           <StudentAvatarHalo
             seed={activeStudent.id}
-            equipped={
-              (activeStudent as StudentWithEquipped).equipped ?? {}
-            }
+            equipped={activeStudent.equipped ?? {}}
             ringColor={activePackColor}
           />
           <span className="wv-node-name">{activeStudent.firstName}</span>

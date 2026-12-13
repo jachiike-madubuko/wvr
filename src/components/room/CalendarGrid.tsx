@@ -17,13 +17,11 @@ import { PacingTable } from "./PacingTable";
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
 export function CalendarGrid({
-  className,
   students,
   blocks,
   sessions,
   creditMultiplier = 1,
 }: {
-  className: string;
   students: RoomStudent[];
   blocks: RoomCalendarBlock[];
   sessions: PaceSession[];

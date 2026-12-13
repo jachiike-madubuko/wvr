@@ -4,16 +4,6 @@ import { scanForPii } from "@/lib/security/pii";
 import type { SwitchRequest, SwitchTimelineEntry } from "@/lib/switch-requests/model";
 import type { WheelLoad } from "./wheel";
 
-export type WheelAnswer = {
-  itemId: string;
-  optionId: string;
-};
-
-export type RadarZone = {
-  label: string;
-  score: number;
-};
-
 export type SelCheckIn = {
   date: string;
   period: "am" | "pm";
@@ -97,40 +87,6 @@ export type StudentProfileSnapshot = {
   ivThread: ActionThreadRecord | null;
   currentPathToken: string;
 };
-
-const WHEEL_LABELS = [
-  "Emotional Reg",
-  "Focus",
-  "Engagement",
-  "Task Completion",
-  "Social",
-] as const;
-
-const OPTION_SCORES: Record<string, number> = {
-  keeps: 84,
-  breaks: 68,
-  pairs: 82,
-  solo: 74,
-  quiet: 78,
-  asks: 80,
-  retries: 86,
-};
-
-export function buildWeaverWheel(answers: WheelAnswer[]): RadarZone[] {
-  const map = new Map(answers.map((a) => [a.itemId, a.optionId]));
-  const scoreFor = (itemId: string, fallback: number) => {
-    const opt = map.get(itemId);
-    return opt ? (OPTION_SCORES[opt] ?? fallback) : fallback;
-  };
-
-  return [
-    { label: WHEEL_LABELS[0], score: scoreFor("mistake", 72) },
-    { label: WHEEL_LABELS[1], score: scoreFor("noise", 76) },
-    { label: WHEEL_LABELS[2], score: scoreFor("newact", 78) },
-    { label: WHEEL_LABELS[3], score: scoreFor("hard", 74) },
-    { label: WHEEL_LABELS[4], score: scoreFor("partner", 75) },
-  ];
-}
 
 export function buildCheckInSeries(checkins: SelCheckIn[]): {
   rows: CheckInRow[];

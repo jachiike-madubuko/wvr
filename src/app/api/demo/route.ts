@@ -8,10 +8,9 @@ import {
 } from "@/lib/demo/seed";
 import { runDemoSimulation, type SimKind } from "@/lib/demo/simulate";
 import { getRoomSnapshot } from "@/lib/room/data";
+import { isValidUuid } from "@/lib/switch-requests/model";
 
 export const dynamic = "force-dynamic";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type DemoRequest =
   | { action: "switch" | "reset"; profile: "sales_walkthrough" | "interactive_onboarding" }
@@ -33,7 +32,7 @@ function parseDemoRequest(input: unknown): DemoRequest | null {
     raw.action === "simulate" &&
     (raw.kind === "fast" || raw.kind === "struggling") &&
     typeof raw.studentId === "string" &&
-    UUID_RE.test(raw.studentId) &&
+    isValidUuid(raw.studentId) &&
     typeof raw.token === "string" &&
     raw.token.trim().length > 0 &&
     raw.token.length <= 200
@@ -48,7 +47,7 @@ function parseDemoRequest(input: unknown): DemoRequest | null {
   if (
     raw.action === "set_credits" &&
     typeof raw.studentId === "string" &&
-    UUID_RE.test(raw.studentId) &&
+    isValidUuid(raw.studentId) &&
     typeof raw.credits === "number" &&
     Number.isInteger(raw.credits) &&
     raw.credits >= 0 &&

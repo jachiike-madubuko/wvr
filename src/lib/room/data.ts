@@ -17,7 +17,9 @@ import { isDemoProfile, type DemoProfile } from "@/lib/demo/seed";
 import {
   buildSwitchTimeline,
   isOpenSwitchStatus,
+  isValidUuid,
   normalizeTopInterests,
+  rowToSwitchRequest,
   type RequestStatus,
   type SwitchKind,
   type SwitchRequest,
@@ -32,9 +34,6 @@ import {
   type RoomStudent,
 } from "@/lib/room/types";
 
-export { PACK_COLORS };
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PACK_RE = /^pack_[a-z0-9_]{2,40}$/;
 
 export function validateMovePayload(
@@ -44,7 +43,7 @@ export function validateMovePayload(
     return { ok: false, error: "Invalid request body" };
   }
   const raw = input as Record<string, unknown>;
-  if (typeof raw.studentId !== "string" || !UUID_RE.test(raw.studentId)) {
+  if (typeof raw.studentId !== "string" || !isValidUuid(raw.studentId)) {
     return { ok: false, error: "Invalid studentId" };
   }
   if (typeof raw.toPackId !== "string" || !PACK_RE.test(raw.toPackId)) {
@@ -350,18 +349,9 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
       [cls.id],
     );
 
-    const allSwitchRows: SwitchRequest[] = switchRes.rows.map((r) => ({
-      id: r.id,
-      studentId: r.student_id,
-      kind: r.kind,
-      fromPackId: r.from_pack_id,
-      toPackId: r.to_pack_id,
-      status: r.status,
-      scheduledFor: r.scheduled_for,
-      decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
-      appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
-      createdAt: new Date(r.created_at).toISOString(),
-    }));
+    const allSwitchRows: SwitchRequest[] = switchRes.rows.map((r) =>
+      rowToSwitchRequest(r),
+    );
 
     const switchByStudent = new Map<string, SwitchRequest>();
     for (const req of allSwitchRows) {
@@ -567,7 +557,7 @@ export async function decideSwitchRequest(args: {
   requestId: string;
   decision: "approved" | "denied";
 }): Promise<SwitchRequest | null> {
-  if (!UUID_RE.test(args.requestId)) return null;
+  if (!isValidUuid(args.requestId)) return null;
   return withTeacherDb(async (client) => {
     const res = await client.query<{
       id: string;
@@ -593,26 +583,14 @@ export async function decideSwitchRequest(args: {
       [args.requestId, args.decision],
     );
     const r = res.rows[0];
-    if (!r) return null;
-    return {
-      id: r.id,
-      studentId: r.student_id,
-      kind: r.kind,
-      fromPackId: r.from_pack_id,
-      toPackId: r.to_pack_id,
-      status: r.status,
-      scheduledFor: r.scheduled_for,
-      decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
-      appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
-      createdAt: new Date(r.created_at).toISOString(),
-    };
+    return r ? rowToSwitchRequest(r) : null;
   });
 }
 
 export async function forceStudentSwitch(
   studentId: string,
 ): Promise<SwitchRequest | null> {
-  if (!UUID_RE.test(studentId)) return null;
+  if (!isValidUuid(studentId)) return null;
   return withTeacherDb(async (client) => {
     const stuRes = await client.query<{
       class_id: string;
@@ -651,26 +629,14 @@ export async function forceStudentSwitch(
       [studentId, stu.class_id, stu.pack_id ?? "pack_space", stu.is_demo],
     );
     const r = ins.rows[0];
-    if (!r) return null;
-    return {
-      id: r.id,
-      studentId: r.student_id,
-      kind: r.kind,
-      fromPackId: r.from_pack_id,
-      toPackId: r.to_pack_id,
-      status: r.status,
-      scheduledFor: r.scheduled_for,
-      decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
-      appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
-      createdAt: new Date(r.created_at).toISOString(),
-    };
+    return r ? rowToSwitchRequest(r) : null;
   });
 }
 
 export async function applyScheduledSwitchRequests(args?: {
   studentId?: string;
 }): Promise<SwitchRequest[]> {
-  if (args?.studentId && !UUID_RE.test(args.studentId)) {
+  if (args?.studentId && !isValidUuid(args.studentId)) {
     throw new Error("Invalid studentId");
   }
   return withTeacherDb(async (client) => {
@@ -720,20 +686,7 @@ export async function applyScheduledSwitchRequests(args?: {
           [row.id],
         );
         const r = upd.rows[0];
-        if (r) {
-          updated.push({
-            id: r.id,
-            studentId: r.student_id,
-            kind: r.kind,
-            fromPackId: r.from_pack_id,
-            toPackId: r.to_pack_id,
-            status: r.status,
-            scheduledFor: r.scheduled_for,
-            decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
-            appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
-            createdAt: new Date(r.created_at).toISOString(),
-          });
-        }
+        if (r) updated.push(rowToSwitchRequest(r));
         continue;
       }
 
@@ -762,18 +715,7 @@ export async function applyScheduledSwitchRequests(args?: {
       );
       const r = upd.rows[0];
       if (r) {
-        updated.push({
-          id: r.id,
-          studentId: r.student_id,
-          kind: r.kind,
-          fromPackId: r.from_pack_id,
-          toPackId: r.to_pack_id,
-          status: "applied",
-          scheduledFor: null,
-          decidedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
-          appliedAt: r.applied_at ? new Date(r.applied_at).toISOString() : null,
-          createdAt: new Date(r.created_at).toISOString(),
-        });
+        updated.push(rowToSwitchRequest(r, { status: "applied", scheduledFor: null }));
       }
     }
     return updated;

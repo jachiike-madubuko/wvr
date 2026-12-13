@@ -176,7 +176,7 @@ export function MasteryChart({
               style={{ height: 220 }}
               yScaleDomainMax={yMax}
             >
-              <Grid horizontal />
+              <Grid />
               <AttemptsThresholdLine threshold={threshold} />
               <Line dataKey="value" stroke={BLUE} strokeWidth={2} />
               <XAxis labels={rows.map((r) => r.axisLabel)} />

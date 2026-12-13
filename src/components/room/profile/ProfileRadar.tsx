@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo } from "react";
-import { RadarChart } from "@/components/charts/radar-chart";
-import { useRadarStable } from "@/components/charts/radar-context";
-import { RadarGrid } from "@/components/charts/radar-grid";
-import { RadarLabels } from "@/components/charts/radar-labels";
+import {
+  RadarChart,
+  RadarGrid,
+  RadarLabels,
+  useRadar,
+} from "@/components/charts/radar-chart";
 import {
   WHEEL_DIMENSIONS,
-  WHEEL_SHORT_LABELS,
   countSet,
   plotRadius,
   type WheelScores,
@@ -22,7 +23,7 @@ function WheelAxesAndSaved({
   axisScores: WheelScores | null;
   faintSaved: boolean;
 }) {
-  const { radius, getAngle, getPointPosition } = useRadarStable();
+  const { radius, getAngle, getPointPosition } = useRadar();
   const hasSaved = savedScores !== null && countSet(savedScores) > 0;
 
   const polygonPoints = useMemo(() => {
@@ -108,34 +109,22 @@ export function ProfileRadar({
   size = 280,
   margin = 44,
   faintSaved = false,
-  compactLabels = false,
 }: {
   scores: WheelScores | null;
   axisScores?: WheelScores | null;
   size?: number;
   margin?: number;
   faintSaved?: boolean;
-  compactLabels?: boolean;
 }) {
   const metrics = useMemo(
-    () =>
-      WHEEL_DIMENSIONS.map((d) => ({
-        key: d,
-        label: compactLabels ? WHEEL_SHORT_LABELS[d] : d,
-      })),
-    [compactLabels],
+    () => WHEEL_DIMENSIONS.map((d) => ({ key: d, label: d })),
+    [],
   );
 
   const effectiveAxisScores = axisScores === undefined ? scores : axisScores;
 
   return (
-    <RadarChart
-      data={[]}
-      metrics={metrics}
-      size={size}
-      margin={margin}
-      animate={false}
-    >
+    <RadarChart metrics={metrics} size={size} margin={margin}>
       <RadarGrid />
       <WheelAxesAndSaved
         savedScores={scores}

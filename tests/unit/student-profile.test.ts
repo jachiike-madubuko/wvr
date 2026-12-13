@@ -9,28 +9,8 @@ import {
   buildCheckInSeries,
   buildMasteryNodes,
   buildOfflineCoachingPlan,
-  buildWeaverWheel,
   validateThreadRequest,
 } from "@/lib/students/model";
-
-test("buildWeaverWheel returns 5 canonical zones with 0-100 scores", () => {
-  const zones = buildWeaverWheel([
-    { itemId: "hard", optionId: "keeps" },
-    { itemId: "partner", optionId: "pairs" },
-  ]);
-  expect(zones).toHaveLength(5);
-  expect(zones.map((z) => z.label)).toEqual([
-    "Emotional Reg",
-    "Focus",
-    "Engagement",
-    "Task Completion",
-    "Social",
-  ]);
-  for (const z of zones) {
-    expect(z.score).toBeGreaterThanOrEqual(0);
-    expect(z.score).toBeLessThanOrEqual(100);
-  }
-});
 
 test("buildCheckInSeries groups AM/PM check-ins and flags low-level dips", () => {
   const series = buildCheckInSeries([

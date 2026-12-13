@@ -9,3 +9,5 @@ playwright-report/
 tsconfig.tsbuildinfo
 .vercel
 .env*.local
+
+.DS_Store

@@ -241,7 +241,6 @@ export function spaceContinuationBlocks(): FlipBlock[] {
 }
 
 export function wideHook(entry: FlipBlock): boolean {
-  if (entry.id === "pbl.social" || entry.kind === "pbl.social") return false;
   if (entry.id !== "hook") return false;
   if (entry.role !== "start") return false;
   const kind = entry.kind || entry.id;

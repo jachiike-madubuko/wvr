@@ -1,6 +1,6 @@
 "use client";
 
-import { useChart } from "./chart-context";
+import { toChartDate, useChart } from "./chart-context";
 
 const MAX_LABEL_CHARS = 16;
 const CHAR_WIDTH_PX = 6.8;
@@ -101,20 +101,10 @@ export function selectVisibleTicks(
   return kept;
 }
 
-function toAxisDate(value: unknown, fallbackIdx: number): Date {
-  if (value instanceof Date) return value;
-  if (typeof value === "string" || typeof value === "number") {
-    const parsed = new Date(value);
-    if (!Number.isNaN(parsed.getTime())) return parsed;
-  }
-  return new Date(2026, 9, 26 + fallbackIdx);
-}
-
 export function XAxis({
   labels,
   numTicks,
 }: {
-  tickMode?: "data" | "time";
   labels?: string[];
   numTicks?: number;
 }) {
@@ -122,7 +112,7 @@ export function XAxis({
   if (data.length === 0) return null;
 
   const candidates = data.map((row, idx) => ({
-    x: xScale(toAxisDate(row[xDataKey], idx)),
+    x: xScale(toChartDate(row[xDataKey], idx)),
     label: labels?.[idx] ?? String(row.label ?? idx + 1),
   }));
   const ticks = selectVisibleTicks(candidates, innerWidth, numTicks);

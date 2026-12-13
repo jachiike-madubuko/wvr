@@ -346,7 +346,6 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
             aria-hidden={face !== "calendar"}
           >
             <CalendarGrid
-              className={room.className}
               students={room.students}
               blocks={room.blocks}
               sessions={room.sessions}

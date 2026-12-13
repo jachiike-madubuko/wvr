@@ -1,262 +1,167 @@
 "use client";
 
-import { scaleLinear } from "d3-scale";
-import type { Transition } from "motion/react";
-import { domAnimation, LazyMotion } from "motion/react";
-import { type ReactNode, useCallback, useState } from "react";
-import { cn } from "@/lib/utils";
-import { ParentSize } from "./chart-parent-size";
-import {
-  defaultRadarColors,
-  type RadarContextValue,
-  type RadarData,
-  type RadarMetric,
-  RadarProvider,
-} from "./radar-context";
+import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
 
-export interface RadarChartProps {
-  /** Data array - each item represents a data series (polygon) */
-  data: RadarData[];
-  /** Metrics to display on the radar */
-  metrics: RadarMetric[];
-  /** Chart size in pixels. If not provided, uses parent container size */
-  size?: number;
-  /** Number of concentric grid circles. Default: 5 */
-  levels?: number;
-  /** Margin around the chart. Default: 60 */
-  margin?: number;
-  /** Enable animations. Default: true */
-  animate?: boolean;
-  /** Enter animation budget in ms. Default: 1100 */
-  enterDurationMs?: number;
-  /** Scales stagger timing (1 = default). */
-  staggerScale?: number;
-  /** Motion enter transition (spring or cubic-bezier tween). */
-  enterTransition?: Transition;
-  /** Changes when motion settings change — replays enter animations. */
-  motionReplayKey?: string;
-  /** Controlled hover state - index of hovered area */
-  hoveredIndex?: number | null;
-  /** Callback when hover state changes */
-  onHoverChange?: (index: number | null) => void;
-  /** Additional class name for the container */
-  className?: string;
-  /** Child components (RadarGrid, RadarAxis, RadarLabels, RadarArea) */
-  children: ReactNode;
+export interface RadarMetric {
+  key: string;
+  label: string;
 }
 
-interface RadarChartInnerProps {
-  width: number;
-  height: number;
-  data: RadarData[];
+interface RadarContextValue {
   metrics: RadarMetric[];
+  radius: number;
   levels: number;
-  margin: number;
-  animate: boolean;
-  enterDurationMs: number;
-  staggerScale: number;
-  enterTransition?: Transition;
-  motionReplayKey: string;
-  children: ReactNode;
-  hoveredIndexProp?: number | null;
-  onHoverChange?: (index: number | null) => void;
+  getAngle: (metricIndex: number) => number;
+  getPointPosition: (metricIndex: number, value: number) => { x: number; y: number };
 }
 
-function RadarChartInner({
-  width,
-  height,
-  data,
-  metrics,
-  levels,
-  margin,
-  animate,
-  enterDurationMs,
-  staggerScale,
-  enterTransition,
-  motionReplayKey,
-  children,
-  hoveredIndexProp,
-  onHoverChange,
-}: RadarChartInnerProps) {
-  const [internalHoveredIndex, setInternalHoveredIndex] = useState<
-    number | null
-  >(null);
+const RadarContext = createContext<RadarContextValue | null>(null);
 
-  // Use controlled or uncontrolled hover state
-  const isControlled = hoveredIndexProp !== undefined;
-  const hoveredIndex = isControlled ? hoveredIndexProp : internalHoveredIndex;
-  const setHoveredIndex = useCallback(
-    (index: number | null) => {
-      if (isControlled) {
-        onHoverChange?.(index);
-      } else {
-        setInternalHoveredIndex(index);
-      }
-    },
-    [isControlled, onHoverChange]
-  );
-
-  // Use the smaller dimension
-  const size = Math.min(width, height);
-  const radius = (size - margin * 2) / 2;
-
-  // Scale for converting values (0-100) to radius
-  const yScale = useCallback(
-    (value: number) => {
-      const scale = scaleLinear<number>().domain([0, 100]).range([0, radius]);
-      return scale(value) ?? 0;
-    },
-    [radius]
-  );
-
-  // Get angle for a metric index (rotated so first metric is at top)
-  const getAngle = useCallback(
-    (metricIndex: number) => {
-      const step = (Math.PI * 2) / metrics.length;
-      const angleOffset = -Math.PI / 2; // Rotate so first axis is at top
-      return metricIndex * step + angleOffset;
-    },
-    [metrics.length]
-  );
-
-  // Get x,y position for a metric at a given value
-  const getPointPosition = useCallback(
-    (metricIndex: number, value: number) => {
-      const angle = getAngle(metricIndex);
-      const r = yScale(value);
-      return {
-        x: r * Math.cos(angle),
-        y: r * Math.sin(angle),
-      };
-    },
-    [getAngle, yScale]
-  );
-
-  // Get color for a data index
-  const getColor = useCallback(
-    (index: number) => {
-      const item = data[index];
-      if (item?.color) {
-        return item.color;
-      }
-      return defaultRadarColors[index % defaultRadarColors.length] as string;
-    },
-    [data]
-  );
-
-  // Early return if dimensions not ready
-  if (size < 10) {
-    return null;
+export function useRadar(): RadarContextValue {
+  const ctx = useContext(RadarContext);
+  if (!ctx) {
+    throw new Error("useRadar must be used within <RadarChart>");
   }
-
-  const contextValue: RadarContextValue = {
-    data,
-    metrics,
-    size,
-    radius,
-    levels,
-    hoveredIndex,
-    setHoveredIndex,
-    animate,
-    enterDurationMs,
-    staggerScale,
-    enterTransition,
-    motionReplayKey,
-    getColor,
-    getAngle,
-    getPointPosition,
-    yScale,
-  };
-
-  return (
-    <RadarProvider value={contextValue}>
-      <svg
-        aria-hidden="true"
-        height={size}
-        style={{ overflow: "visible" }}
-        width={size}
-      >
-        {/* Same transform string visx Group emitted (note the space). */}
-        <g transform={`translate(${size / 2}, ${size / 2})`}>{children}</g>
-      </svg>
-    </RadarProvider>
-  );
+  return ctx;
 }
 
 export function RadarChart({
-  data,
   metrics,
-  size: fixedSize,
+  size,
   levels = 5,
   margin = 60,
-  animate = true,
-  enterDurationMs = 1100,
-  staggerScale = 1,
-  enterTransition,
-  motionReplayKey = "",
-  className = "",
-  hoveredIndex,
-  onHoverChange,
   children,
-}: RadarChartProps) {
-  // If fixed size is provided, use it directly
-  if (fixedSize) {
-    return (
-      <LazyMotion features={domAnimation}>
-        <div
-          className={cn("relative flex items-center justify-center", className)}
-          style={{ width: fixedSize, height: fixedSize }}
-        >
-          <RadarChartInner
-            animate={animate}
-            data={data}
-            enterDurationMs={enterDurationMs}
-            enterTransition={enterTransition}
-            height={fixedSize}
-            hoveredIndexProp={hoveredIndex}
-            levels={levels}
-            margin={margin}
-            metrics={metrics}
-            motionReplayKey={motionReplayKey}
-            onHoverChange={onHoverChange}
-            staggerScale={staggerScale}
-            width={fixedSize}
-          >
-            {children}
-          </RadarChartInner>
-        </div>
-      </LazyMotion>
-    );
-  }
+}: {
+  metrics: RadarMetric[];
+  size: number;
+  levels?: number;
+  margin?: number;
+  children: ReactNode;
+}) {
+  const radius = (size - margin * 2) / 2;
 
-  // Otherwise use ParentSize for responsive sizing
+  const getAngle = useCallback(
+    (metricIndex: number) =>
+      metricIndex * ((Math.PI * 2) / metrics.length) - Math.PI / 2,
+    [metrics.length],
+  );
+
+  const getPointPosition = useCallback(
+    (metricIndex: number, value: number) => {
+      const angle = getAngle(metricIndex);
+      const r = (value / 100) * radius;
+      return { x: r * Math.cos(angle), y: r * Math.sin(angle) };
+    },
+    [getAngle, radius],
+  );
+
+  const value = useMemo<RadarContextValue>(
+    () => ({ metrics, radius, levels, getAngle, getPointPosition }),
+    [metrics, radius, levels, getAngle, getPointPosition],
+  );
+
   return (
-    <LazyMotion features={domAnimation}>
-      <div className={cn("relative aspect-square w-full", className)}>
-        <ParentSize debounceTime={10}>
-          {({ width, height }) => (
-            <RadarChartInner
-              animate={animate}
-              data={data}
-              enterDurationMs={enterDurationMs}
-              enterTransition={enterTransition}
-              height={height}
-              hoveredIndexProp={hoveredIndex}
-              levels={levels}
-              margin={margin}
-              metrics={metrics}
-              motionReplayKey={motionReplayKey}
-              onHoverChange={onHoverChange}
-              staggerScale={staggerScale}
-              width={width}
-            >
-              {children}
-            </RadarChartInner>
-          )}
-        </ParentSize>
-      </div>
-    </LazyMotion>
+    <div
+      className="relative flex items-center justify-center"
+      style={{ width: size, height: size }}
+    >
+      {size >= 10 && (
+        <RadarContext.Provider value={value}>
+          <svg
+            aria-hidden="true"
+            width={size}
+            height={size}
+            style={{ overflow: "visible" }}
+          >
+            <g transform={`translate(${size / 2}, ${size / 2})`}>{children}</g>
+          </svg>
+        </RadarContext.Provider>
+      )}
+    </div>
   );
 }
 
-export default RadarChart;
+export function RadarGrid({
+  showLabels = true,
+  stroke = "var(--border)",
+  strokeOpacity = 0.6,
+}: {
+  showLabels?: boolean;
+  stroke?: string;
+  strokeOpacity?: number;
+}) {
+  const { metrics, radius, levels } = useRadar();
+  const n = metrics.length;
+
+  return (
+    <g>
+      {Array.from({ length: levels }, (_, i) => {
+        const r = ((i + 1) * radius) / levels;
+        const points = Array.from({ length: n }, (__, k) => {
+          const a = k * ((Math.PI * 2) / n) + Math.PI / n;
+          return `${r * Math.sin(a)},${-r * Math.cos(a)}`;
+        }).join(" ");
+        return (
+          <polygon
+            key={`grid-${i}`}
+            points={points}
+            fill="none"
+            stroke={stroke}
+            strokeOpacity={strokeOpacity}
+            strokeWidth={1}
+            strokeLinecap="round"
+          />
+        );
+      })}
+      {showLabels &&
+        Array.from({ length: levels }, (_, i) => (
+          <text
+            key={`level-label-${i}`}
+            dominantBaseline="middle"
+            fill="var(--chart-foreground-muted)"
+            fontSize={9}
+            textAnchor="start"
+            x={4}
+            y={-((i + 1) * radius) / levels}
+          >
+            {((i + 1) * 100) / levels}
+          </text>
+        ))}
+    </g>
+  );
+}
+
+export function RadarLabels({
+  offset = 24,
+  fontSize = 11,
+}: {
+  offset?: number;
+  fontSize?: number;
+}) {
+  const { metrics, radius, getAngle } = useRadar();
+  const labelRadius = radius + offset;
+
+  return (
+    <g>
+      {metrics.map((metric, i) => {
+        const angle = getAngle(i);
+        const x = labelRadius * Math.cos(angle);
+        const y = labelRadius * Math.sin(angle);
+        return (
+          <text
+            key={`label-${metric.key}`}
+            dominantBaseline="middle"
+            fontSize={fontSize}
+            fontWeight={500}
+            style={{ fill: "var(--chart-label, oklch(0.65 0.01 260))" }}
+            textAnchor="middle"
+            x={x}
+            y={y}
+          >
+            {metric.label}
+          </text>
+        );
+      })}
+    </g>
+  );
+}

@@ -8,7 +8,6 @@ import {
 } from "@/lib/avatars/look";
 import {
   CHIP_BG,
-  CHIP_BG_RGBA,
   COLLECTIBLE_BY_ID,
   COLLECTIBLE_CATALOG,
   SLOT_LABEL,
@@ -17,11 +16,37 @@ import {
   VARIANT_MNEMONIC,
   assertEquippedInvariant,
   buildTrophyBagTiles,
-  contrastRatioOverBg,
   loadoutFromCollectibles,
   slotCountLabel,
   slotOf,
 } from "@/lib/collectibles/catalog";
+
+const CHIP_BG_RGBA = [6, 12, 24, 0.92] as const;
+
+function relativeLuminance([r, g, b]: readonly [number, number, number]): number {
+  const channel = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrastRatioOverBg(
+  chipRgba: readonly [number, number, number, number],
+  fg: readonly [number, number, number],
+  backdrop: readonly [number, number, number],
+): number {
+  const alpha = chipRgba[3];
+  const blended: [number, number, number] = [
+    chipRgba[0] * alpha + backdrop[0] * (1 - alpha),
+    chipRgba[1] * alpha + backdrop[1] * (1 - alpha),
+    chipRgba[2] * alpha + backdrop[2] * (1 - alpha),
+  ];
+  const l1 = relativeLuminance(fg);
+  const l2 = relativeLuminance(blended);
+  const [hi, lo] = l1 >= l2 ? [l1, l2] : [l2, l1];
+  return (hi + 0.05) / (lo + 0.05);
+}
 
 describe("nodeLook", () => {
   it("is deterministic for the same seed", () => {

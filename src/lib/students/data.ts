@@ -7,6 +7,8 @@ import { withTeacherDb } from "@/lib/db";
 import {
   buildSwitchTimeline,
   isOpenSwitchStatus,
+  isValidUuid,
+  rowToSwitchRequest,
   type RequestStatus,
   type SwitchKind,
   type SwitchRequest,
@@ -125,12 +127,6 @@ export async function saveWheelScores(
   });
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isValidUuid(value: string): boolean {
-  return UUID_RE.test(value);
-}
-
 export async function getStudentProfile(
   studentId: string,
 ): Promise<StudentProfileSnapshot | null> {
@@ -235,18 +231,9 @@ export async function getStudentProfile(
         ORDER BY created_at DESC`,
       [studentId],
     );
-    const switchRows: SwitchRequest[] = switchRes.rows.map((sr) => ({
-      id: sr.id,
-      studentId: sr.student_id,
-      kind: sr.kind,
-      fromPackId: sr.from_pack_id,
-      toPackId: sr.to_pack_id,
-      status: sr.status,
-      scheduledFor: sr.scheduled_for,
-      decidedAt: sr.decided_at ? new Date(sr.decided_at).toISOString() : null,
-      appliedAt: sr.applied_at ? new Date(sr.applied_at).toISOString() : null,
-      createdAt: new Date(sr.created_at).toISOString(),
-    }));
+    const switchRows: SwitchRequest[] = switchRes.rows.map((sr) =>
+      rowToSwitchRequest(sr),
+    );
     const switchRequest =
       switchRows.find((r) => isOpenSwitchStatus(r.status)) ?? null;
     const switchTimeline = buildSwitchTimeline(switchRows, {
