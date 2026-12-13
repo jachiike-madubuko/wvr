@@ -387,3 +387,92 @@ test("opens student-switch-modal on Switch, dismisses on Escape without teardown
 
   expect(pageErrors).toEqual([]);
 });
+
+test("embeds 3D World tab under header with lazy video hook, live Trophy Bag gear sync, student switch, and 2D fallback", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+
+  try {
+    await page.goto("/s/demo-space-lesson", { waitUntil: "domcontentloaded" });
+    await page.locator('[data-student-pick="Cosmo"]').click();
+    await expect(page.getByTestId("mosaic-grid")).toBeVisible();
+
+    await page.getByTestId("student-tab-world").click();
+    const worldStage = page.getByTestId("student-world-stage");
+    await expect(worldStage).toBeVisible();
+
+    // Header remains visible and unobstructed; zero iframes mounted before opening Stop 1
+    await expect(page.getByTestId("student-deck-avatar")).toBeVisible();
+    await expect(page.locator("iframe")).toHaveCount(0);
+
+    // Zero standard codes or forbidden student copy in 3D world HUD
+    const stageText = (await worldStage.textContent()) ?? "";
+    expect(stageText).not.toMatch(/\b[234]\.[A-Z]{1,3}\.[A-Z]\.\d\b/);
+    expect(stageText).not.toMatch(/\b(?:non-adjacent|adjacent|not next to|galaxy map|ready to travel|travel)\b/i);
+
+    // Open Stop 1 Video Hook via primary CTA -> mounts lazy iframe -> complete
+    await worldStage.getByRole("button", { name: /Watch Video Hook/i }).click();
+    const worldModal = page.getByTestId("world-block-modal");
+    await expect(worldModal).toBeVisible();
+    await expect(page.getByTestId("hook-video-frame")).toHaveAttribute(
+      "src",
+      /W_B2UZ_ZoxU/,
+    );
+
+    const slider = worldModal.getByRole("slider", { name: "Seek" });
+    const sliderBox = await slider.boundingBox();
+    expect(sliderBox).not.toBeNull();
+    await slider.click({
+      position: {
+        x: Math.max(1, Math.floor(sliderBox!.width * 0.95)),
+        y: Math.max(1, Math.floor(sliderBox!.height / 2)),
+      },
+    });
+
+    const hookSave = page.waitForResponse(
+      (r) =>
+        r.url().includes("/api/student-path/") &&
+        r.url().includes("/session") &&
+        r.request().method() === "POST",
+    );
+    await worldModal.getByTestId("block-complete-btn").click();
+    expect((await hookSave).status()).toBe(200);
+    await expect(page.getByTestId("world-block-modal")).toHaveCount(0);
+    await expect(page.getByTestId("deck-progress")).toContainText("1 of 11 done");
+
+    // Live Trophy Bag equip/unequip syncs to Weavr header avatar
+    await page.getByTestId("trophy-bag-button").click();
+    await expect(
+      page.getByTestId("student-deck-avatar").locator('[data-equipped-item="helmet_01"]'),
+    ).toBeVisible();
+    await worldStage.getByRole("button", { name: /Number Helmet/i }).click();
+    await expect(
+      page.getByTestId("student-deck-avatar").locator('[data-equipped-item="helmet_01"]'),
+    ).toHaveCount(0);
+    await worldStage.getByRole("button", { name: /Number Helmet/i }).click();
+    await expect(
+      page.getByTestId("student-deck-avatar").locator('[data-equipped-item="helmet_01"]'),
+    ).toBeVisible();
+
+    // Shared-tablet student switch while in 3D World
+    await page.getByTestId("switch-student-btn").click();
+    const switchModal = page.getByTestId("student-switch-modal");
+    await expect(switchModal).toBeVisible();
+    await switchModal.locator('[data-switch-student-pick="Maya"]').click();
+    await expect(page.locator("header")).toContainText("Maya");
+
+    // Switch back to 2D Blocks view
+    await page.getByTestId("student-tab-blocks").click();
+    await expect(page.getByTestId("mosaic-grid")).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await request.post("/api/demo", {
+      data: { action: "reset", profile: "sales_walkthrough" },
+    });
+  }
+});

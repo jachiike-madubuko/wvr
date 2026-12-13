@@ -1,12 +1,10 @@
 @import "tailwindcss";
+@import "../components/student-path/world/world.css";
 
 :root {
   --bg: #05070e;
-  --surface: #131826;
-  --card-bg: rgba(14, 20, 36, 0.78);
   --border: rgba(255, 255, 255, 0.12);
   --text: #f6f1ea;
-  --muted: #8892b0;
 
   /* Pin Roles & Student Deck */
   --pin-hook: #ffe566;
@@ -39,20 +37,13 @@
   /* Orbiting Galaxy & Student Avatars */
   --surface-card: #121c33;
   --ink: #eef3fd;
-  --ink-soft: #b5c0d6;
   --galaxy-blink: 5.5s;
   --galaxy-bob: 6s;
 
   /* Bklit Chart Tokens */
-  --chart-background: #131826;
-  --chart-foreground: #f6f1ea;
   --chart-foreground-muted: #8892b0;
   --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-label: #8892b0;
-  --chart-tooltip-background: #111625;
-  --chart-tooltip-foreground: #f6f1ea;
-  --chart-tooltip-muted: #8892b0;
-  --line: rgba(255, 255, 255, 0.1);
 }
 
 * {
@@ -196,8 +187,7 @@ body {
 
 .wv-flip-scene[data-face="calendar"] .wv-orbit-node,
 .wv-flip-scene[data-face="calendar"] .wv-node-bob,
-.wv-flip-scene[data-face="calendar"] .wv-node-eye,
-.wv-flip-scene[data-face="calendar"] .wv-node-pet {
+.wv-flip-scene[data-face="calendar"] .wv-node-eye {
   animation-play-state: paused;
 }
 
@@ -225,15 +215,6 @@ body {
   }
   92% {
     transform: scaleY(0.1);
-  }
-}
-
-@keyframes wv-pet-float {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-2.5px);
   }
 }
 
@@ -277,12 +258,6 @@ body {
 .wv-node-eye {
   transform-box: fill-box;
   transform-origin: 50% 50%;
-}
-
-.wv-node-pet {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: wv-pet-float 3.4s ease-in-out infinite;
 }
 
 .wv-node-visor {
@@ -368,8 +343,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .wv-orbit-node,
   .wv-node-bob,
-  .wv-node-eye,
-  .wv-node-pet {
+  .wv-node-eye {
     animation: none;
   }
 }
