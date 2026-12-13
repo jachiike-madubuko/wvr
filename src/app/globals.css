@@ -1,12 +1,10 @@
 @import "tailwindcss";
+@import "../components/student-path/world/world.css";
 
 :root {
   --bg: #05070e;
-  --surface: #131826;
-  --card-bg: rgba(14, 20, 36, 0.78);
   --border: rgba(255, 255, 255, 0.12);
   --text: #f6f1ea;
-  --muted: #8892b0;
 
   /* Pin Roles & Student Deck */
   --pin-hook: #ffe566;
@@ -39,20 +37,13 @@
   /* Orbiting Galaxy & Student Avatars */
   --surface-card: #121c33;
   --ink: #eef3fd;
-  --ink-soft: #b5c0d6;
   --galaxy-blink: 5.5s;
   --galaxy-bob: 6s;
 
   /* Bklit Chart Tokens */
-  --chart-background: #131826;
-  --chart-foreground: #f6f1ea;
   --chart-foreground-muted: #8892b0;
   --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-label: #8892b0;
-  --chart-tooltip-background: #111625;
-  --chart-tooltip-foreground: #f6f1ea;
-  --chart-tooltip-muted: #8892b0;
-  --line: rgba(255, 255, 255, 0.1);
 }
 
 * {
@@ -196,8 +187,7 @@ body {
 
 .wv-flip-scene[data-face="calendar"] .wv-orbit-node,
 .wv-flip-scene[data-face="calendar"] .wv-node-bob,
-.wv-flip-scene[data-face="calendar"] .wv-node-eye,
-.wv-flip-scene[data-face="calendar"] .wv-node-pet {
+.wv-flip-scene[data-face="calendar"] .wv-node-eye {
   animation-play-state: paused;
 }
 
@@ -225,15 +215,6 @@ body {
   }
   92% {
     transform: scaleY(0.1);
-  }
-}
-
-@keyframes wv-pet-float {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-2.5px);
   }
 }
 
@@ -277,12 +258,6 @@ body {
 .wv-node-eye {
   transform-box: fill-box;
   transform-origin: 50% 50%;
-}
-
-.wv-node-pet {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: wv-pet-float 3.4s ease-in-out infinite;
 }
 
 .wv-node-visor {
@@ -368,8 +343,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .wv-orbit-node,
   .wv-node-bob,
-  .wv-node-eye,
-  .wv-node-pet {
+  .wv-node-eye {
     animation: none;
   }
 }
@@ -422,4 +396,62 @@ body {
     animation: none;
     transition: none;
   }
+}
+
+/* Destination button skins (WVR-231 v4: skin lives on idle Ask button only) */
+.wv-skin-pack_animals {
+  background:
+    radial-gradient(circle at 18% 30%, rgba(254, 240, 138, 0.55) 0%, transparent 45%),
+    linear-gradient(135deg, #0ea5e9 0%, #0d9488 52%, #10b981 100%);
+}
+.wv-skin-pack_space {
+  background:
+    radial-gradient(circle at 80% 25%, rgba(196, 181, 253, 0.55) 0%, transparent 45%),
+    linear-gradient(135deg, #1e1b4b 0%, #3b82f6 55%, #06b6d4 100%);
+}
+.wv-skin-pack_cooking {
+  background:
+    radial-gradient(circle at 20% 25%, rgba(254, 215, 170, 0.55) 0%, transparent 45%),
+    linear-gradient(135deg, #b91c1c 0%, #ea580c 55%, #f59e0b 100%);
+}
+.wv-skin-pack_video_games {
+  background:
+    radial-gradient(circle at 82% 28%, rgba(103, 232, 249, 0.5) 0%, transparent 45%),
+    linear-gradient(135deg, #312e81 0%, #6366f1 55%, #06b6d4 100%);
+}
+.wv-skin-pack_music {
+  background:
+    radial-gradient(circle at 22% 28%, rgba(244, 114, 182, 0.55) 0%, transparent 45%),
+    linear-gradient(135deg, #4c1d95 0%, #9333ea 55%, #ec4899 100%);
+}
+.wv-skin-pack_fashion {
+  background:
+    radial-gradient(circle at 78% 28%, rgba(253, 224, 71, 0.5) 0%, transparent 45%),
+    linear-gradient(135deg, #9d174d 0%, #e11d48 55%, #f472b6 100%);
+}
+
+/* Clearly non-pressable locked Top-5 card (high-contrast solid chip sits on top) */
+.wv-card-locked {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(17, 24, 39, 0.96));
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+  cursor: default;
+}
+
+.wv-credit-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+}
+.wv-credit-progress::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+}
+.wv-credit-progress::-webkit-progress-value {
+  background: #48e29a;
+  border-radius: 999px;
+}
+.wv-credit-progress::-moz-progress-bar {
+  background: #48e29a;
+  border-radius: 999px;
 }

@@ -10,12 +10,7 @@ const SEED_PATH = join(ROOT, "db", "seed.sql");
 
 for (const envFile of [".env", ".env.local"]) {
   const full = join(ROOT, envFile);
-  if (!existsSync(full)) continue;
-  for (const line of readFileSync(full, "utf8").split("\n")) {
-    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line);
-    if (!match || process.env[match[1]] !== undefined) continue;
-    process.env[match[1]] = match[2].trim().replace(/^["']|["']$/g, "");
-  }
+  if (existsSync(full)) process.loadEnvFile(full);
 }
 
 const directUrl = process.env.DATABASE_URL_UNPOOLED?.trim();

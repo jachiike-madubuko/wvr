@@ -1,6 +1,5 @@
 "use client";
 
-import type { ScaleLinear, ScaleTime } from "d3-scale";
 import { createContext, useContext } from "react";
 
 export interface ChartMargin {
@@ -13,8 +12,8 @@ export interface ChartMargin {
 export interface ChartContextValue {
   data: Record<string, unknown>[];
   xDataKey: string;
-  xScale: ScaleTime<number, number>;
-  yScale: ScaleLinear<number, number>;
+  xScale: (d: Date) => number;
+  yScale: (v: number) => number;
   width: number;
   height: number;
   innerWidth: number;
@@ -32,4 +31,13 @@ export function useChart(): ChartContextValue {
     throw new Error("useChart must be used inside <LineChart>");
   }
   return ctx;
+}
+
+export function toChartDate(value: unknown, fallbackIdx: number): Date {
+  if (value instanceof Date) return value;
+  if (typeof value === "string" || typeof value === "number") {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return new Date(2026, 9, 26 + fallbackIdx);
 }

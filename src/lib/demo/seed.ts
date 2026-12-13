@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { PackId } from "@/lib/switch-requests/model";
 
 export type DemoProfile = "sales_walkthrough" | "interactive_onboarding";
 
@@ -59,7 +60,10 @@ export function assertSafeDemoEnv(
     throw new Error("Refusing demo seed over a pooled (-pooler) Neon URL.");
   }
 
+  const allowVercelProdDemo =
+    env.WEAVR_ALLOW_DEMO_CONTROLS?.trim().toLowerCase() === "true";
   for (const key of ["VERCEL_ENV", "APP_ENV", "WEAVR_ENV"] as const) {
+    if (key === "VERCEL_ENV" && allowVercelProdDemo) continue;
     if (env[key]?.trim().toLowerCase() === "production") {
       throw new Error(`Refusing demo seed when ${key}=production.`);
     }
@@ -201,7 +205,8 @@ type CheckinSpec = {
 
 type CollectibleSpec = {
   itemId: string;
-  slot: "hat" | "eyewear" | "pet";
+  variant: string;
+  slot: "head" | "back" | "body" | "feet" | "hands";
   equipped: boolean;
   milestoneId: string;
   recallNote: string;
@@ -213,10 +218,11 @@ type StudentSpec = {
   firstName: string; // First-name-only invariant!
   sortKey: number;
   packId: string;
+  switchCredits: number;
+  topInterests: readonly [PackId, PackId, PackId, PackId, PackId];
   blockMs: Record<string, number>;
   completedBlockIds: string[];
   events: BlockEventSpec[];
-  wheel: Array<[string, string]>;
   checkins: CheckinSpec[];
   ivDraft?: {
     misconception: string;
@@ -235,6 +241,8 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     firstName: "Nebula",
     sortKey: 0,
     packId: "pack_space",
+    switchCredits: 2,
+    topInterests: ["pack_space", "pack_music", "pack_animals", "pack_video_games", "pack_fashion"],
     completedBlockIds: ["hook"],
     blockMs: { hook: 90_000, math: 420_000 },
     events: [
@@ -243,13 +251,6 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       { slug: "math_2", blockId: "cont_equal_halves", subject: "math", attempts: 4, durationSec: 380, status: "struggling", errorLog: ["Numerator/denominator inversion"], hoursAgo: 4 },
       { slug: "ela_1", blockId: "ela", subject: "ela", attempts: 4, durationSec: 310, status: "struggling", errorLog: ["Skipped multisyllabic sight word"], hoursAgo: 2 },
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 2, durationSec: 155, status: "completed", errorLog: [], hoursAgo: 1 },
-    ],
-    wheel: [
-      ["hard", "breaks"],
-      ["partner", "pairs"],
-      ["mistake", "asks"],
-      ["noise", "quiet"],
-      ["newact", "retries"],
     ],
     checkins: [
       { daysAgo: 2, period: "am", mood: "calm", level: 3 },
@@ -277,11 +278,12 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     },
     collectibles: [
       {
-        itemId: "space_cadet_cap",
-        slot: "hat",
+        itemId: "helmet_01",
+        variant: "",
+        slot: "head",
         equipped: true,
         milestoneId: "m1_first_block",
-        recallNote: "Kicked off the mission by completing your first Launch & Hook block.",
+        recallNote: "Mastered 10s addition",
       },
     ],
   },
@@ -291,6 +293,8 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     firstName: "Maya",
     sortKey: 1,
     packId: "pack_space",
+    switchCredits: 5,
+    topInterests: ["pack_fashion", "pack_space", "pack_cooking", "pack_music", "pack_video_games"],
     completedBlockIds: ["hook", "ela", "science", "art"],
     blockMs: { hook: 95_000, math: 240_000, ela: 165_000, science: 65_000, art: 70_000 },
     events: [
@@ -300,13 +304,6 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 2, durationSec: 150, status: "completed", errorLog: [], hoursAgo: 10 },
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 1, durationSec: 65, status: "completed", errorLog: [], hoursAgo: 5 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 70, status: "completed", errorLog: [], hoursAgo: 2 },
-    ],
-    wheel: [
-      ["hard", "keeps"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "quiet"],
-      ["newact", "asks"],
     ],
     checkins: [
       { daysAgo: 0, period: "am", mood: "focused", level: 4 },
@@ -330,6 +327,8 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     firstName: "Cosmo",
     sortKey: 2,
     packId: "pack_space",
+    switchCredits: 4,
+    topInterests: ["pack_space", "pack_animals", "pack_cooking", "pack_music", "pack_fashion"],
     completedBlockIds: ["hook", "math", "ela"],
     blockMs: { hook: 120_000, math: 185_000, ela: 195_000 },
     events: [
@@ -339,13 +338,6 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 1, durationSec: 65, status: "completed", errorLog: [], hoursAgo: 6 },
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 2, durationSec: 180, status: "completed", errorLog: [], hoursAgo: 3 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 2, durationSec: 185, status: "completed", errorLog: [], hoursAgo: 1 },
-    ],
-    wheel: [
-      ["hard", "keeps"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "quiet"],
-      ["newact", "keeps"],
     ],
     checkins: [
       { daysAgo: 3, period: "am", mood: "calm", level: 4 },
@@ -362,18 +354,60 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     ],
     collectibles: [
       {
-        itemId: "space_cadet_cap",
-        slot: "hat",
+        itemId: "helmet_01",
+        variant: "",
+        slot: "head",
         equipped: true,
         milestoneId: "m1_first_block",
-        recallNote: "Kicked off the mission by completing your first Launch & Hook block.",
+        recallNote: "Mastered 10s addition",
       },
       {
-        itemId: "space_star_visor",
-        slot: "eyewear",
+        itemId: "visor_comeback",
+        variant: "",
+        slot: "head",
         equipped: false,
         milestoneId: "m2_practice_block",
-        recallNote: "Locked in star-pattern focus across two guided practice blocks.",
+        recallNote: "Kept going after 3 misses",
+      },
+      {
+        itemId: "cape_social",
+        variant: "red",
+        slot: "back",
+        equipped: true,
+        milestoneId: "m3_lesson_clear",
+        recallNote: "Put spaceflight events in order",
+      },
+      {
+        itemId: "cape_social",
+        variant: "gold",
+        slot: "back",
+        equipped: false,
+        milestoneId: "m4_credit_surge",
+        recallNote: "Matched landmarks to their countries",
+      },
+      {
+        itemId: "cape_social",
+        variant: "teal",
+        slot: "back",
+        equipped: false,
+        milestoneId: "m5_cross_skill",
+        recallNote: "Put a day of school in time order",
+      },
+      {
+        itemId: "badge_science",
+        variant: "",
+        slot: "body",
+        equipped: true,
+        milestoneId: "m3_lesson_clear",
+        recallNote: "Matched the planets to their names",
+      },
+      {
+        itemId: "boots_streak",
+        variant: "",
+        slot: "feet",
+        equipped: false,
+        milestoneId: "m2_practice_block",
+        recallNote: "Answered 3 in a row on the first try",
       },
     ],
   },
@@ -383,6 +417,8 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
     firstName: "Astra",
     sortKey: 3,
     packId: "pack_space",
+    switchCredits: 10,
+    topInterests: ["pack_space", "pack_video_games", "pack_animals", "pack_cooking", "pack_music"],
     completedBlockIds: [
       "hook",
       "math",
@@ -413,13 +449,6 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 1, durationSec: 43, status: "completed", errorLog: [], hoursAgo: 4 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 36, status: "completed", errorLog: [], hoursAgo: 1 },
     ],
-    wheel: [
-      ["hard", "retries"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "keeps"],
-      ["newact", "keeps"],
-    ],
     checkins: [
       { daysAgo: 2, period: "am", mood: "happy", level: 5 },
       { daysAgo: 2, period: "pm", mood: "focused", level: 5 },
@@ -434,12 +463,9 @@ const CORE_STUDENTS: readonly StudentSpec[] = [
       },
     ],
     collectibles: [
-      { itemId: "space_cadet_cap", slot: "hat", equipped: false, milestoneId: "m1_first_block", recallNote: "Common: CCSS.MATH.3.NF.A.1 launch block." },
-      { itemId: "space_star_visor", slot: "eyewear", equipped: false, milestoneId: "m2_practice_block", recallNote: "Uncommon: guided fractions practice." },
-      { itemId: "space_mini_moon", slot: "pet", equipped: false, milestoneId: "m3_lesson_clear", recallNote: "Rare: 5-subject Space sequence clear." },
-      { itemId: "space_astro_helmet", slot: "hat", equipped: true, milestoneId: "m4_credit_surge", recallNote: "Epic: raised adaptive threshold mastered." },
-      { itemId: "space_nebula_goggles", slot: "eyewear", equipped: true, milestoneId: "m5_cross_skill", recallNote: "Mythic: cross-subject Space mastery." },
-      { itemId: "space_comet_ufo", slot: "pet", equipped: true, milestoneId: "m6_capstone", recallNote: "Legendary: Unit Capstone Legend." },
+      { itemId: "helmet_01", variant: "", slot: "head", equipped: true, milestoneId: "m1_first_block", recallNote: "Mastered 10s addition" },
+      { itemId: "cape_social", variant: "gold", slot: "back", equipped: true, milestoneId: "m4_credit_surge", recallNote: "Matched landmarks to their countries" },
+      { itemId: "star_traveler", variant: "", slot: "body", equipped: true, milestoneId: "m6_capstone", recallNote: "Traveled to a new galaxy" },
     ],
   },
 ];
@@ -451,6 +477,8 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
     firstName: "Pulsar",
     sortKey: 4,
     packId: "pack_animals",
+    switchCredits: 3,
+    topInterests: ["pack_animals", "pack_cooking", "pack_fashion", "pack_music", "pack_video_games"],
     completedBlockIds: ["hook"],
     blockMs: { hook: 100_000, math: 390_000 },
     events: [
@@ -459,13 +487,6 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       { slug: "ela_1", blockId: "ela", subject: "ela", attempts: 3, durationSec: 230, status: "struggling", errorLog: ["Lost place mid-passage"], hoursAgo: 2 },
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 2, durationSec: 165, status: "completed", errorLog: [], hoursAgo: 1 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 60, status: "completed", errorLog: [], hoursAgo: 1 },
-    ],
-    wheel: [
-      ["hard", "breaks"],
-      ["partner", "solo"],
-      ["mistake", "asks"],
-      ["noise", "quiet"],
-      ["newact", "breaks"],
     ],
     checkins: [
       { daysAgo: 2, period: "am", mood: "anxious", level: 2 },
@@ -482,7 +503,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       },
     ],
     collectibles: [
-      { itemId: "animals_cat_ears", slot: "hat", equipped: true, milestoneId: "m1_first_block", recallNote: "Started tracking the trail." },
+      { itemId: "visor_comeback", variant: "", slot: "head", equipped: true, milestoneId: "m1_first_block", recallNote: "Kept going after 3 misses" },
     ],
   },
   {
@@ -491,6 +512,8 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
     firstName: "Leo",
     sortKey: 5,
     packId: "pack_cooking",
+    switchCredits: 7,
+    topInterests: ["pack_video_games", "pack_cooking", "pack_space", "pack_animals", "pack_fashion"],
     completedBlockIds: ["hook", "math", "ela"],
     blockMs: { hook: 80_000, math: 150_000, ela: 60_000 },
     events: [
@@ -500,13 +523,6 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       { slug: "sci_1", blockId: "science", subject: "science", attempts: 2, durationSec: 155, status: "completed", errorLog: [], hoursAgo: 2 },
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 2, durationSec: 145, status: "completed", errorLog: [], hoursAgo: 2 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 55, status: "completed", errorLog: [], hoursAgo: 1 },
-    ],
-    wheel: [
-      ["hard", "keeps"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "keeps"],
-      ["newact", "keeps"],
     ],
     checkins: [
       { daysAgo: 2, period: "am", mood: "frustrated", level: 2 },
@@ -523,7 +539,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       },
     ],
     collectibles: [
-      { itemId: "cooking_chef_toque", slot: "hat", equipped: true, milestoneId: "m1_first_block", recallNote: "Prepped the station by completing your first Launch & Hook block." },
+      { itemId: "helmet_01", variant: "", slot: "head", equipped: true, milestoneId: "m1_first_block", recallNote: "Mastered 10s addition" },
     ],
   },
   {
@@ -532,6 +548,8 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
     firstName: "Zoe",
     sortKey: 6,
     packId: "pack_video_games",
+    switchCredits: 10,
+    topInterests: ["pack_video_games", "pack_music", "pack_space", "pack_animals", "pack_fashion"],
     completedBlockIds: [
       "hook",
       "math",
@@ -560,18 +578,11 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 1, durationSec: 46, status: "completed", errorLog: [], hoursAgo: 3 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 2, durationSec: 145, status: "completed", errorLog: [], hoursAgo: 1 },
     ],
-    wheel: [
-      ["hard", "retries"],
-      ["partner", "pairs"],
-      ["mistake", "retries"],
-      ["noise", "keeps"],
-      ["newact", "keeps"],
-    ],
     checkins: [
       { daysAgo: 0, period: "am", mood: "happy", level: 5 },
     ],
     collectibles: [
-      { itemId: "games_pixel_shades", slot: "eyewear", equipped: true, milestoneId: "m2_practice_block", recallNote: "Cleared two guided practice stages without losing focus." },
+      { itemId: "badge_science", variant: "", slot: "body", equipped: true, milestoneId: "m2_practice_block", recallNote: "Matched the planets to their names" },
     ],
   },
   {
@@ -580,6 +591,8 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
     firstName: "Noah",
     sortKey: 7,
     packId: "pack_music",
+    switchCredits: 6,
+    topInterests: ["pack_animals", "pack_space", "pack_music", "pack_video_games", "pack_cooking"],
     completedBlockIds: ["hook", "math", "ela", "art"],
     blockMs: { hook: 110_000, math: 170_000, ela: 160_000, social_studies: 270_000, art: 55_000 },
     events: [
@@ -588,13 +601,6 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       { slug: "ela_1", blockId: "ela", subject: "ela", attempts: 2, durationSec: 160, status: "completed", errorLog: [], hoursAgo: 10 },
       { slug: "ss_1", blockId: "social_studies", subject: "social_studies", attempts: 3, durationSec: 270, status: "struggling", errorLog: ["Timeline order reversed"], hoursAgo: 4 },
       { slug: "art_1", blockId: "art", subject: "art", attempts: 1, durationSec: 55, status: "completed", errorLog: [], hoursAgo: 1 },
-    ],
-    wheel: [
-      ["hard", "keeps"],
-      ["partner", "pairs"],
-      ["mistake", "asks"],
-      ["noise", "quiet"],
-      ["newact", "keeps"],
     ],
     checkins: [
       { daysAgo: 3, period: "am", mood: "calm", level: 4 },
@@ -609,7 +615,7 @@ const SALES_EXTRA_STUDENTS: readonly StudentSpec[] = [
       },
     ],
     collectibles: [
-      { itemId: "music_note_sprite", slot: "pet", equipped: true, milestoneId: "m3_lesson_clear", recallNote: "Cleared the full lesson track to summon a floating Eighth-Note Sprite." },
+      { itemId: "cape_social", variant: "teal", slot: "back", equipped: true, milestoneId: "m3_lesson_clear", recallNote: "Put a day of school in time order" },
     ],
   },
 ];
@@ -699,6 +705,12 @@ export async function clearDemoData(
   );
   await client.query(
     `DELETE FROM public.student_action_threads
+      WHERE is_demo = true
+        AND student_id IN (SELECT id FROM public.students WHERE class_id = $1)`,
+    [classId],
+  );
+  await client.query(
+    `DELETE FROM public.student_group_switch_requests
       WHERE is_demo = true
         AND student_id IN (SELECT id FROM public.students WHERE class_id = $1)`,
     [classId],
@@ -1056,18 +1068,23 @@ export async function seedDemoProfile(
   const rosterIds = roster.map((s) => s.id);
 
   await client.query(
-    `INSERT INTO public.students (id, class_id, first_name, sort_key, is_demo)
-     SELECT u.id, $1::uuid, u.first_name, u.sort_key, true
-     FROM unnest($2::uuid[], $3::text[], $4::int[]) AS u(id, first_name, sort_key)
+    `INSERT INTO public.students (id, class_id, first_name, sort_key, top_interest_pack_ids, switch_credits, is_demo)
+     SELECT u.id, $1::uuid, u.first_name, u.sort_key, string_to_array(u.top_csv, ','), u.switch_credits, true
+     FROM unnest($2::uuid[], $3::text[], $4::int[], $5::text[], $6::int[])
+       AS u(id, first_name, sort_key, top_csv, switch_credits)
      ON CONFLICT (id) DO UPDATE
        SET first_name = excluded.first_name,
            sort_key = excluded.sort_key,
+           top_interest_pack_ids = excluded.top_interest_pack_ids,
+           switch_credits = excluded.switch_credits,
            is_demo = true`,
     [
       classId,
       roster.map((s) => s.id),
       roster.map((s) => s.firstName),
       roster.map((s) => s.sortKey),
+      roster.map((s) => s.topInterests.join(",")),
+      roster.map((s) => s.switchCredits),
     ],
   );
 
@@ -1212,32 +1229,6 @@ export async function seedDemoProfile(
     );
   }
 
-  const flatWheel = roster.flatMap((stu) =>
-    stu.wheel.map(([itemId, optionId]) => ({
-      id: uuidv5(`weaver:wheel:${stu.key}:${itemId}`),
-      studentId: stu.id,
-      itemId,
-      optionId,
-    })),
-  );
-  if (flatWheel.length > 0) {
-    await client.query(
-      `INSERT INTO public.student_wheel_answers (id, student_id, item_id, option_id, is_demo)
-       SELECT u.id, u.student_id, u.item_id, u.option_id, true
-       FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[])
-         AS u(id, student_id, item_id, option_id)
-       ON CONFLICT (student_id, item_id) DO UPDATE
-         SET option_id = excluded.option_id,
-             is_demo = true`,
-      [
-        flatWheel.map((w) => w.id),
-        flatWheel.map((w) => w.studentId),
-        flatWheel.map((w) => w.itemId),
-        flatWheel.map((w) => w.optionId),
-      ],
-    );
-  }
-
   // Clear stale demo check-ins for seeded students so rolling CURRENT_DATE never leaves orphaned days
   await client.query(
     `DELETE FROM public.student_sel_checkins
@@ -1328,18 +1319,25 @@ export async function seedDemoProfile(
     );
   }
 
-  // Reset equipped demo slots before upsert so the one-equipped-per-slot unique index never collides
+  // Clear stale demo collectibles & switch requests so resets and variant swaps stay clean
   await client.query(
-    `UPDATE public.student_collectibles
-        SET equipped = false
+    `DELETE FROM public.student_collectibles
       WHERE student_id = ANY($1::uuid[]) AND is_demo = true`,
     [rosterIds],
   );
+  if (opts?.reset) {
+    await client.query(
+      `DELETE FROM public.student_group_switch_requests
+        WHERE student_id = ANY($1::uuid[]) AND is_demo = true`,
+      [rosterIds],
+    );
+  }
   const flatCollectibles = roster.flatMap((stu) =>
     stu.collectibles.map((item) => ({
-      id: uuidv5(`weaver:collectible:${stu.key}:${item.itemId}`),
+      id: uuidv5(`weaver:collectible:${stu.key}:${item.itemId}:${item.variant}`),
       studentId: stu.id,
       itemId: item.itemId,
+      variant: item.variant,
       slot: item.slot,
       equipped: item.equipped,
       milestoneId: item.milestoneId,
@@ -1349,12 +1347,12 @@ export async function seedDemoProfile(
   if (flatCollectibles.length > 0) {
     await client.query(
       `INSERT INTO public.student_collectibles
-         (id, student_id, item_id, slot, equipped, milestone_id, recall_note, is_demo)
-       SELECT u.id, u.student_id, u.item_id, u.slot, u.equipped, u.milestone_id, u.recall_note, true
+         (id, student_id, item_id, variant, slot, equipped, milestone_id, recall_note, is_demo)
+       SELECT u.id, u.student_id, u.item_id, u.variant, u.slot, u.equipped, u.milestone_id, u.recall_note, true
        FROM unnest(
-         $1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::boolean[], $6::text[], $7::text[]
-       ) AS u(id, student_id, item_id, slot, equipped, milestone_id, recall_note)
-       ON CONFLICT (student_id, item_id) DO UPDATE
+         $1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::text[], $6::boolean[], $7::text[], $8::text[]
+       ) AS u(id, student_id, item_id, variant, slot, equipped, milestone_id, recall_note)
+       ON CONFLICT (student_id, item_id, variant) DO UPDATE
          SET slot = excluded.slot,
              equipped = excluded.equipped,
              milestone_id = excluded.milestone_id,
@@ -1364,6 +1362,7 @@ export async function seedDemoProfile(
         flatCollectibles.map((c) => c.id),
         flatCollectibles.map((c) => c.studentId),
         flatCollectibles.map((c) => c.itemId),
+        flatCollectibles.map((c) => c.variant),
         flatCollectibles.map((c) => c.slot),
         flatCollectibles.map((c) => c.equipped),
         flatCollectibles.map((c) => c.milestoneId),

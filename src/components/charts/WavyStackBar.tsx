@@ -1,7 +1,6 @@
 "use client";
 
-import { Area } from "@visx/shape";
-import { curveCatmullRom } from "d3-shape";
+import { area, curveCatmullRom } from "d3-shape";
 import { useEffect, useRef, useState } from "react";
 import {
   generateStraightEdge,
@@ -66,7 +65,13 @@ export function WavyStackBar({
     setReducedMotion(mq.matches);
     const onChange = () => setReducedMotion(mq.matches);
     mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    const makeArea = area<BandDatum>()
+    .x((d) => d.x)
+    .y0((d) => d.y0)
+    .y1((d) => d.y1)
+    .curve(curveCatmullRom);
+
+  return () => mq.removeEventListener("change", onChange);
   }, []);
 
   const shouldAnimate = animated && !reducedMotion;
@@ -81,7 +86,13 @@ export function WavyStackBar({
       frameRef.current = requestAnimationFrame(tick);
     };
     frameRef.current = requestAnimationFrame(tick);
-    return () => {
+    const makeArea = area<BandDatum>()
+    .x((d) => d.x)
+    .y0((d) => d.y0)
+    .y1((d) => d.y1)
+    .curve(curveCatmullRom);
+
+  return () => {
       if (frameRef.current !== undefined) cancelAnimationFrame(frameRef.current);
       lastTimeRef.current = undefined;
     };
@@ -119,6 +130,12 @@ export function WavyStackBar({
     },
   );
 
+  const makeArea = area<BandDatum>()
+    .x((d) => d.x)
+    .y0((d) => d.y0)
+    .y1((d) => d.y1)
+    .curve(curveCatmullRom);
+
   return (
     <div
       className="relative w-full overflow-hidden rounded-[14px] border border-white/10 bg-[#0d111a]"
@@ -152,13 +169,9 @@ export function WavyStackBar({
         </defs>
         <g clipPath={`url(#${clipId})`}>
           {bands.map(({ segment, data }) => (
-            <Area<BandDatum>
+            <path
               key={segment.id}
-              data={data}
-              x={(d) => d.x}
-              y0={(d) => d.y0}
-              y1={(d) => d.y1}
-              curve={curveCatmullRom}
+              d={makeArea(data) ?? ""}
               fill={segment.color}
             />
           ))}
@@ -169,7 +182,13 @@ export function WavyStackBar({
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
           {normalized.map((segment, i) => {
             const top = ((cumulative[i] ?? 0) + (cumulative[i + 1] ?? 0)) / 2;
-            return (
+            const makeArea = area<BandDatum>()
+    .x((d) => d.x)
+    .y0((d) => d.y0)
+    .y1((d) => d.y1)
+    .curve(curveCatmullRom);
+
+  return (
               <span
                 key={segment.id}
                 className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-[11px] font-semibold text-white/95 drop-shadow"

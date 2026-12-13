@@ -50,9 +50,3 @@ export async function getDemoSimulationContext(
     return { enabled: false, demoStudentIds: [] };
   }
 }
-
-export async function isDemoSimulationEnabled(
-  plainToken: string,
-): Promise<boolean> {
-  return (await getDemoSimulationContext(plainToken)).enabled;
-}

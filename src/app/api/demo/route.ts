@@ -8,15 +8,15 @@ import {
 } from "@/lib/demo/seed";
 import { runDemoSimulation, type SimKind } from "@/lib/demo/simulate";
 import { getRoomSnapshot } from "@/lib/room/data";
+import { isValidUuid } from "@/lib/switch-requests/model";
 
 export const dynamic = "force-dynamic";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type DemoRequest =
   | { action: "switch" | "reset"; profile: "sales_walkthrough" | "interactive_onboarding" }
   | { action: "clear" }
-  | { action: "simulate"; kind: SimKind; studentId: string; token: string };
+  | { action: "simulate"; kind: SimKind; studentId: string; token: string }
+  | { action: "set_credits"; studentId: string; credits: number };
 
 function parseDemoRequest(input: unknown): DemoRequest | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
@@ -32,7 +32,7 @@ function parseDemoRequest(input: unknown): DemoRequest | null {
     raw.action === "simulate" &&
     (raw.kind === "fast" || raw.kind === "struggling") &&
     typeof raw.studentId === "string" &&
-    UUID_RE.test(raw.studentId) &&
+    isValidUuid(raw.studentId) &&
     typeof raw.token === "string" &&
     raw.token.trim().length > 0 &&
     raw.token.length <= 200
@@ -42,6 +42,21 @@ function parseDemoRequest(input: unknown): DemoRequest | null {
       kind: raw.kind,
       studentId: raw.studentId,
       token: raw.token.trim(),
+    };
+  }
+  if (
+    raw.action === "set_credits" &&
+    typeof raw.studentId === "string" &&
+    isValidUuid(raw.studentId) &&
+    typeof raw.credits === "number" &&
+    Number.isInteger(raw.credits) &&
+    raw.credits >= 0 &&
+    raw.credits <= 100
+  ) {
+    return {
+      action: "set_credits",
+      studentId: raw.studentId,
+      credits: raw.credits,
     };
   }
   return null;
@@ -97,6 +112,27 @@ export async function POST(request: Request) {
         env.directUrl,
       );
       return NextResponse.json({ ok: true, result });
+    }
+
+    if (parsed.action === "set_credits") {
+      const updated = await withUnpooledAdminDb(async (client) => {
+        const res = await client.query<{ id: string; switch_credits: number }>(
+          `UPDATE public.students
+              SET switch_credits = $2
+            WHERE id = $1::uuid AND is_demo = true
+            RETURNING id, switch_credits`,
+          [parsed.studentId, parsed.credits],
+        );
+        return res.rows[0] ?? null;
+      }, env.directUrl);
+      if (!updated) {
+        return NextResponse.json({ error: "STUDENT_NOT_FOUND" }, { status: 404 });
+      }
+      return NextResponse.json({
+        ok: true,
+        studentId: updated.id,
+        credits: updated.switch_credits,
+      });
     }
 
     const result = await withUnpooledAdminDb(async (client) => {

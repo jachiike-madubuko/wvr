@@ -215,7 +215,7 @@ test("renders 2-column Space mosaic with 3D flip activation, lazy hook iframe, a
   expect(pageErrors).toEqual([]);
 });
 
-test("unlocks collectibles, equips hat/eyewear/pet, persists across reload, and syncs to Galaxy", async ({
+test("displays 5-slot read-only Trophy Bag for Cosmo and syncs equipped items to Galaxy", async ({
   page,
   request,
 }) => {
@@ -226,66 +226,40 @@ test("unlocks collectibles, equips hat/eyewear/pet, persists across reload, and 
   const roomData = (await (await request.get("/api/room")).json()) as {
     students: { id: string; firstName: string }[];
   };
-  const mayaId = roomData.students.find((s) => s.firstName === "Maya")!.id;
+  const cosmoId = roomData.students.find((s) => s.firstName === "Cosmo")!.id;
 
   await page.goto("/s/demo-space-lesson", { waitUntil: "domcontentloaded" });
-  await page.locator('[data-student-pick="Maya"]').click();
+  await page.locator('[data-student-pick="Cosmo"]').click();
 
   await expect(page.getByTestId("student-deck-avatar")).toBeVisible();
-  await page.getByTestId("student-tab-inventory").click();
+  await page.getByTestId("student-tab-trophy-bag").click();
 
-  await expect(page.getByTestId("collectible-grid")).toBeVisible();
-  await expect(page.getByTestId("collectible-inspector")).toBeVisible();
+  await expect(page.getByTestId("trophy-bag-grid")).toBeVisible();
+  await expect(page.getByTestId("avatar-wear-now")).toBeVisible();
 
-  // Idempotently unlock all 6 Space items via the demo milestone bar
-  const triggerBtn = page.getByTestId("trigger-next-milestone");
-  for (let i = 0; i < 6; i++) {
-    if (await triggerBtn.isDisabled()) break;
-    const unlockRes = page.waitForResponse(
-      (r) =>
-        r.url().includes("/api/student-path/") &&
-        r.url().includes("/collectibles") &&
-        r.request().method() === "POST",
-    );
-    await triggerBtn.click();
-    expect((await unlockRes).status()).toBe(200);
-    await expect(page.getByTestId("unlock-toast")).toBeVisible();
-  }
-  await expect(triggerBtn).toBeDisabled();
-
-  // Equip hat, eyewear, and pet
-  const targetItems = [
-    "space_cadet_cap",
-    "space_star_visor",
-    "space_comet_ufo",
+  const equippedItems = [
+    "helmet_01",
+    "cape_social:red",
+    "badge_science",
   ] as const;
 
-  for (const itemId of targetItems) {
-    const card = page.locator(`[data-collectible-id="${itemId}"]`);
-    await card.click();
-    const alreadyEquipped = await card.getAttribute("data-equipped");
-    if (alreadyEquipped !== "true") {
-      const equipRes = page.waitForResponse(
-        (r) =>
-          r.url().includes("/api/student-path/") &&
-          r.url().includes("/collectibles") &&
-          r.request().method() === "POST",
-      );
-      await page.getByTestId("collectible-equip-btn").click();
-      expect((await equipRes).status()).toBe(200);
-    }
-    await expect(card).toHaveAttribute("data-equipped", "true");
+  for (const itemId of equippedItems) {
     await expect(
       page
         .getByTestId("student-deck-avatar")
+        .locator(`[data-equipped-item="${itemId}"]`),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByTestId("avatar-wear-now")
         .locator(`[data-equipped-item="${itemId}"]`),
     ).toBeVisible();
   }
 
   // Reload and verify persistence on /s/[token]
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator('[data-student-pick="Maya"]').click();
-  for (const itemId of targetItems) {
+  await page.locator('[data-student-pick="Cosmo"]').click();
+  for (const itemId of equippedItems) {
     await expect(
       page
         .getByTestId("student-deck-avatar")
@@ -293,13 +267,13 @@ test("unlocks collectibles, equips hat/eyewear/pet, persists across reload, and 
     ).toBeVisible();
   }
 
-  // Verify equipped items sync to Maya's node on / (Galaxy Home)
+  // Verify equipped items sync to Cosmo's node on / (Galaxy Home)
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  const mayaNode = page.locator(`[data-student-id="${mayaId}"]`);
-  await expect(mayaNode).toBeVisible();
-  for (const itemId of targetItems) {
+  const cosmoNode = page.locator(`[data-student-id="${cosmoId}"]`);
+  await expect(cosmoNode).toBeVisible();
+  for (const itemId of equippedItems) {
     await expect(
-      mayaNode.locator(`[data-equipped-item="${itemId}"]`),
+      cosmoNode.locator(`[data-equipped-item="${itemId}"]`),
     ).toBeVisible();
   }
 
@@ -412,4 +386,93 @@ test("opens student-switch-modal on Switch, dismisses on Escape without teardown
   await expect(page.locator("header")).toContainText("Leo");
 
   expect(pageErrors).toEqual([]);
+});
+
+test("embeds 3D World tab under header with lazy video hook, live Trophy Bag gear sync, student switch, and 2D fallback", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+
+  try {
+    await page.goto("/s/demo-space-lesson", { waitUntil: "domcontentloaded" });
+    await page.locator('[data-student-pick="Cosmo"]').click();
+    await expect(page.getByTestId("mosaic-grid")).toBeVisible();
+
+    await page.getByTestId("student-tab-world").click();
+    const worldStage = page.getByTestId("student-world-stage");
+    await expect(worldStage).toBeVisible();
+
+    // Header remains visible and unobstructed; zero iframes mounted before opening Stop 1
+    await expect(page.getByTestId("student-deck-avatar")).toBeVisible();
+    await expect(page.locator("iframe")).toHaveCount(0);
+
+    // Zero standard codes or forbidden student copy in 3D world HUD
+    const stageText = (await worldStage.textContent()) ?? "";
+    expect(stageText).not.toMatch(/\b[234]\.[A-Z]{1,3}\.[A-Z]\.\d\b/);
+    expect(stageText).not.toMatch(/\b(?:non-adjacent|adjacent|not next to|galaxy map|ready to travel|travel)\b/i);
+
+    // Open Stop 1 Video Hook via primary CTA -> mounts lazy iframe -> complete
+    await worldStage.getByRole("button", { name: /Watch Video Hook/i }).click();
+    const worldModal = page.getByTestId("world-block-modal");
+    await expect(worldModal).toBeVisible();
+    await expect(page.getByTestId("hook-video-frame")).toHaveAttribute(
+      "src",
+      /W_B2UZ_ZoxU/,
+    );
+
+    const slider = worldModal.getByRole("slider", { name: "Seek" });
+    const sliderBox = await slider.boundingBox();
+    expect(sliderBox).not.toBeNull();
+    await slider.click({
+      position: {
+        x: Math.max(1, Math.floor(sliderBox!.width * 0.95)),
+        y: Math.max(1, Math.floor(sliderBox!.height / 2)),
+      },
+    });
+
+    const hookSave = page.waitForResponse(
+      (r) =>
+        r.url().includes("/api/student-path/") &&
+        r.url().includes("/session") &&
+        r.request().method() === "POST",
+    );
+    await worldModal.getByTestId("block-complete-btn").click();
+    expect((await hookSave).status()).toBe(200);
+    await expect(page.getByTestId("world-block-modal")).toHaveCount(0);
+    await expect(page.getByTestId("deck-progress")).toContainText("1 of 11 done");
+
+    // Live Trophy Bag equip/unequip syncs to Weavr header avatar
+    await page.getByTestId("trophy-bag-button").click();
+    await expect(
+      page.getByTestId("student-deck-avatar").locator('[data-equipped-item="helmet_01"]'),
+    ).toBeVisible();
+    await worldStage.getByRole("button", { name: /Number Helmet/i }).click();
+    await expect(
+      page.getByTestId("student-deck-avatar").locator('[data-equipped-item="helmet_01"]'),
+    ).toHaveCount(0);
+    await worldStage.getByRole("button", { name: /Number Helmet/i }).click();
+    await expect(
+      page.getByTestId("student-deck-avatar").locator('[data-equipped-item="helmet_01"]'),
+    ).toBeVisible();
+
+    // Shared-tablet student switch while in 3D World
+    await page.getByTestId("switch-student-btn").click();
+    const switchModal = page.getByTestId("student-switch-modal");
+    await expect(switchModal).toBeVisible();
+    await switchModal.locator('[data-switch-student-pick="Maya"]').click();
+    await expect(page.locator("header")).toContainText("Maya");
+
+    // Switch back to 2D Blocks view
+    await page.getByTestId("student-tab-blocks").click();
+    await expect(page.getByTestId("mosaic-grid")).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await request.post("/api/demo", {
+      data: { action: "reset", profile: "sales_walkthrough" },
+    });
+  }
 });

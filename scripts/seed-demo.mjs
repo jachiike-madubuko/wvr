@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -14,12 +14,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 for (const envFile of [".env", ".env.local"]) {
   const full = join(ROOT, envFile);
-  if (!existsSync(full)) continue;
-  for (const line of readFileSync(full, "utf8").split("\n")) {
-    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line);
-    if (!match || process.env[match[1]] !== undefined) continue;
-    process.env[match[1]] = match[2].trim().replace(/^["']|["']$/g, "");
-  }
+  if (existsSync(full)) process.loadEnvFile(full);
 }
 
 const args = process.argv.slice(2);

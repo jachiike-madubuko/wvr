@@ -1,7 +1,7 @@
 "use client";
 
 import { curveMonotoneX, line } from "d3-shape";
-import { useChart } from "./chart-context";
+import { toChartDate, useChart } from "./chart-context";
 
 export function Line({
   dataKey,
@@ -11,7 +11,6 @@ export function Line({
   dataKey: string;
   stroke?: string;
   strokeWidth?: number;
-  fadeEdges?: boolean;
 }) {
   const { data, xDataKey, xScale, yScale } = useChart();
 
@@ -19,9 +18,7 @@ export function Line({
   data.forEach((row, idx) => {
     const rawY = row[dataKey];
     if (typeof rawY !== "number" || !Number.isFinite(rawY)) return;
-    const rawX = row[xDataKey];
-    const date = rawX instanceof Date ? rawX : new Date(2026, 9, 26 + idx);
-    points.push([xScale(date), yScale(rawY)]);
+    points.push([xScale(toChartDate(row[xDataKey], idx)), yScale(rawY)]);
   });
 
   if (points.length === 0) return null;

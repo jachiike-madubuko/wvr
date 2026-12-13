@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { weaverConfig } from "@/domain/config/weaver-config";
 import type { RoomSnapshot } from "@/lib/room/types";
+import {
+  buildSwitchTimeline,
+  interestForPack,
+} from "@/lib/switch-requests/model";
 import { CalendarGrid } from "./CalendarGrid";
 import { DemoControlDrawer } from "./DemoControlDrawer";
 import { GalaxyHome } from "./GalaxyHome";
+import { ForceSwitchModal, SwitchApprovalModal } from "./SwitchApprovalModal";
 
 export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
   const [room, setRoom] = useState<RoomSnapshot>(initialRoom);
@@ -13,10 +18,24 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
   const [conflictMsg, setConflictMsg] = useState<string | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const [creditMultiplier, setCreditMultiplier] = useState(1);
+  const [openSwitchStudentId, setOpenSwitchStudentId] = useState<string | null>(null);
+  const [forceStudentId, setForceStudentId] = useState<string | null>(null);
+  const [switchBusy, setSwitchBusy] = useState(false);
+  const mutationSeqRef = useRef(0);
+
+  const openSwitchStudent = openSwitchStudentId
+    ? room.students.find(
+        (s) => s.id === openSwitchStudentId && s.switchRequest?.status === "pending",
+      ) ?? null
+    : null;
+  const forceStudent = forceStudentId
+    ? room.students.find((s) => s.id === forceStudentId) ?? null
+    : null;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -45,11 +64,12 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
       if (inFlight || now - lastRefreshAt < 250) return;
       inFlight = true;
       lastRefreshAt = now;
+      const seqAtStart = mutationSeqRef.current;
       try {
         const res = await fetch("/api/room", { cache: "no-store" });
         if (!res.ok || cancelled) return;
         const fresh = (await res.json()) as RoomSnapshot;
-        if (!cancelled) {
+        if (!cancelled && seqAtStart === mutationSeqRef.current) {
           setRoom(fresh);
         }
       } catch {
@@ -89,6 +109,7 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
     toPackId: string,
     expectedVersion: number,
   ) => {
+    mutationSeqRef.current += 1;
     setConflictMsg(null);
     const prev = room;
     setRoom((cur) => ({
@@ -130,6 +151,87 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
       }));
     } catch {
       setRoom(prev);
+    }
+  };
+
+  const handleDecideSwitch = async (
+    requestId: string,
+    studentId: string,
+    decision: "approved" | "denied",
+  ) => {
+    if (switchBusy) return;
+    mutationSeqRef.current += 1;
+    setSwitchBusy(true);
+    try {
+      const res = await fetch(
+        `/api/room/switch-requests/${encodeURIComponent(requestId)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ decision }),
+        },
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        request?: NonNullable<(typeof room.students)[number]["switchRequest"]>;
+      };
+      setRoom((cur) => {
+        const stu = cur.students.find((s) => s.id === studentId);
+        const addedEntries =
+          decision === "approved" && data.request && stu
+            ? buildSwitchTimeline([data.request], { [stu.id]: stu.firstName })
+            : [];
+        return {
+          ...cur,
+          students: cur.students.map((s) => {
+            if (s.id !== studentId) return s;
+            return {
+              ...s,
+              switchRequest: decision === "approved" ? (data.request ?? null) : null,
+            };
+          }),
+          switchTimeline: [...addedEntries, ...(cur.switchTimeline ?? [])],
+        };
+      });
+      setOpenSwitchStudentId(null);
+    } finally {
+      setSwitchBusy(false);
+    }
+  };
+
+  const handleForceSwitch = async (studentId: string) => {
+    if (switchBusy) return;
+    mutationSeqRef.current += 1;
+    setSwitchBusy(true);
+    try {
+      const res = await fetch("/api/room/switch-requests/force", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        request?: NonNullable<(typeof room.students)[number]["switchRequest"]>;
+      };
+      setRoom((cur) => {
+        const stu = cur.students.find((s) => s.id === studentId);
+        const addedEntries =
+          data.request && stu
+            ? buildSwitchTimeline([data.request], { [stu.id]: stu.firstName })
+            : [];
+        return {
+          ...cur,
+          students: cur.students.map((s) =>
+            s.id === studentId ? { ...s, switchRequest: data.request ?? null } : s,
+          ),
+          switchTimeline: [...addedEntries, ...(cur.switchTimeline ?? [])],
+        };
+      });
+      setForceStudentId(null);
+    } finally {
+      setSwitchBusy(false);
     }
   };
 
@@ -230,8 +332,12 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
             <GalaxyHome
               packs={room.packs}
               students={room.students}
+              switchTimeline={room.switchTimeline ?? []}
               paused={face !== "galaxy"}
+              switchModalOpen={Boolean(openSwitchStudent || forceStudent)}
               onMoveStudent={handleMoveStudent}
+              onOpenSwitchRequest={(stu) => setOpenSwitchStudentId(stu.id)}
+              onOpenForceSwitch={(stu) => setForceStudentId(stu.id)}
             />
           </div>
 
@@ -240,7 +346,6 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
             aria-hidden={face !== "calendar"}
           >
             <CalendarGrid
-              className={room.className}
               students={room.students}
               blocks={room.blocks}
               sessions={room.sessions}
@@ -249,6 +354,56 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
           </div>
         </div>
       </main>
+
+      <SwitchApprovalModal
+        open={Boolean(openSwitchStudent?.switchRequest)}
+        studentFirstName={openSwitchStudent?.firstName ?? ""}
+        currentLabel={
+          openSwitchStudent
+            ? interestForPack(openSwitchStudent.packId).label
+            : ""
+        }
+        requestedLabel={
+          openSwitchStudent?.switchRequest?.toPackId
+            ? interestForPack(openSwitchStudent.switchRequest.toPackId).label
+            : ""
+        }
+        busy={switchBusy}
+        onApprove={() => {
+          if (openSwitchStudent?.switchRequest) {
+            void handleDecideSwitch(
+              openSwitchStudent.switchRequest.id,
+              openSwitchStudent.id,
+              "approved",
+            );
+          }
+        }}
+        onDeny={() => {
+          if (openSwitchStudent?.switchRequest) {
+            void handleDecideSwitch(
+              openSwitchStudent.switchRequest.id,
+              openSwitchStudent.id,
+              "denied",
+            );
+          }
+        }}
+        onClose={() => setOpenSwitchStudentId(null)}
+      />
+
+      <ForceSwitchModal
+        open={Boolean(forceStudent)}
+        studentFirstName={forceStudent?.firstName ?? ""}
+        currentLabel={
+          forceStudent ? interestForPack(forceStudent.packId).label : ""
+        }
+        busy={switchBusy}
+        onConfirm={() => {
+          if (forceStudent) {
+            void handleForceSwitch(forceStudent.id);
+          }
+        }}
+        onCancel={() => setForceStudentId(null)}
+      />
     </div>
   );
 }

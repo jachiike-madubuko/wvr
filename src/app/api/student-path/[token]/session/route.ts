@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { saveStudentPathSession } from "@/lib/student-path/data";
 import { buildSessionPayload } from "@/lib/student-path/deck";
+import { isValidUuid } from "@/lib/switch-requests/model";
 
 export const dynamic = "force-dynamic";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(
   request: Request,
@@ -24,7 +23,7 @@ export async function POST(
 
   const raw = body as Record<string, unknown>;
   const studentId = typeof raw.studentId === "string" ? raw.studentId : "";
-  if (!UUID_RE.test(studentId)) {
+  if (!isValidUuid(studentId)) {
     return NextResponse.json({ error: "INVALID_STUDENT" }, { status: 400 });
   }
 

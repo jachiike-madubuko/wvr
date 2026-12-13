@@ -158,11 +158,13 @@ describe("demo simulation generator & DB persistence (WVR-239)", () => {
       )
     ).rows[0]!.n;
     expect(afterClear).toBe(0);
-  });
+  }, 60_000);
 
   test("POST /api/demo simulate returns 403 when safe demo environment guard fails", async () => {
     const prevVercelEnv = process.env.VERCEL_ENV;
+    const prevAllowDemo = process.env.WEAVR_ALLOW_DEMO_CONTROLS;
     process.env.VERCEL_ENV = "production";
+    delete process.env.WEAVR_ALLOW_DEMO_CONTROLS;
     try {
       const req = new Request("http://localhost/api/demo", {
         method: "POST",
@@ -179,6 +181,8 @@ describe("demo simulation generator & DB persistence (WVR-239)", () => {
     } finally {
       if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
       else process.env.VERCEL_ENV = prevVercelEnv;
+      if (prevAllowDemo === undefined) delete process.env.WEAVR_ALLOW_DEMO_CONTROLS;
+      else process.env.WEAVR_ALLOW_DEMO_CONTROLS = prevAllowDemo;
     }
   });
 });

@@ -21,8 +21,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from "react-dom";
 import { StudentAvatarHalo } from "@/components/avatars/StudentAvatar";
 import { nodeLook } from "@/lib/avatars/look";
-import type { EquippedLoadout } from "@/lib/collectibles/catalog";
 import type { RoomPack, RoomStudent } from "@/lib/room/types";
+import {
+  interestForPack,
+  isInTopInterests,
+  type SwitchTimelineEntry,
+} from "@/lib/switch-requests/model";
 import { AlertMark } from "./AlertMark";
 import { GalaxyField } from "./GalaxyField";
 import {
@@ -33,15 +37,13 @@ import {
 import { groupPacing } from "./group-pacing";
 import { GroupPacingBreakdown } from "./GroupPacingBreakdown";
 
-export const OPEN_DELAY_MS = 500;
-export const CLOSE_DELAY_MS = 100;
+const OPEN_DELAY_MS = 500;
+const CLOSE_DELAY_MS = 100;
 
 // Must match the wv-revolve duration in globals.css.
 const REVOLVE_MS = 48_000;
 const POPOVER_W = 224; // matches w-56
 const POPOVER_H_ESTIMATE = 196;
-
-type StudentWithEquipped = RoomStudent & { equipped?: EquippedLoadout };
 
 interface PopoverState {
   student: RoomStudent;
@@ -65,14 +67,16 @@ function DraggableStudentNode({
   onHoverStart,
   onHoverEnd,
   onPointerDown,
+  onOpenSwitchRequest,
 }: {
-  student: StudentWithEquipped;
+  student: RoomStudent;
   index: number;
   count: number;
   packColor: string;
   onHoverStart: (student: RoomStudent, el: HTMLElement) => void;
   onHoverEnd: () => void;
   onPointerDown: (student: RoomStudent) => void;
+  onOpenSwitchRequest?: (student: RoomStudent) => void;
 }) {
   const orbitRef = useRef<HTMLDivElement>(null);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -120,6 +124,22 @@ function DraggableStudentNode({
         onPointerDownCapture={() => onPointerDown(student)}
       >
         <div className="relative flex flex-col items-center">
+          {student.switchRequest?.status === "pending" && onOpenSwitchRequest && (
+            <button
+              type="button"
+              data-testid={`switch-badge-${student.id}`}
+              aria-label={`Review switch request from ${student.firstName}`}
+              title={`Switch request from ${student.firstName}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenSwitchRequest(student);
+              }}
+              className="absolute -left-1 -top-1 z-10 inline-flex h-5 min-w-5 cursor-pointer items-center justify-center rounded-full border border-amber-300 bg-amber-400 px-1 text-[10px] font-black leading-none text-[#05070e] shadow-md transition-transform hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            >
+              ⇄
+            </button>
+          )}
           {student.alert && (
             <AlertMark
               studentId={student.id}
@@ -179,11 +199,12 @@ function PackCluster({
   onHoverStart,
   onHoverEnd,
   onPointerDown,
+  onOpenSwitchRequest,
 }: {
   pack: RoomPack;
   packIndex: number;
-  members: StudentWithEquipped[];
-  activeStudent: StudentWithEquipped | null;
+  members: RoomStudent[];
+  activeStudent: RoomStudent | null;
   isPaused: boolean;
   isBreakdownOpen: boolean;
   onToggleBreakdown: () => void;
@@ -191,11 +212,17 @@ function PackCluster({
   onHoverStart: (student: RoomStudent, el: HTMLElement) => void;
   onHoverEnd: () => void;
   onPointerDown: (student: RoomStudent) => void;
+  onOpenSwitchRequest?: (student: RoomStudent) => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const { setNodeRef, isOver } = useDroppable({ id: pack.id });
   const isTarget =
     activeStudent !== null && isOver && activeStudent.packId !== pack.id;
+  const inTop5 =
+    activeStudent !== null
+      ? isInTopInterests(pack.id, activeStudent.topInterests)
+      : false;
+  const dragMatch = activeStudent !== null ? (inTop5 ? "top5" : "outside") : undefined;
   const orbitRadius = Math.min(104, Math.max(70, 24 * members.length));
   const pacingData = isBreakdownOpen ? groupPacing(members, pack.id) : null;
 
@@ -204,13 +231,37 @@ function PackCluster({
       ref={setNodeRef}
       data-galaxy-cell={pack.id}
       data-drag-over={isTarget ? "true" : undefined}
+      data-drag-match={dragMatch}
       data-paused={isPaused ? "true" : undefined}
       className="wv-orbit-cell h-full w-full rounded-[24px] p-4 transition-colors"
       style={
         {
           "--orbit-r": `${orbitRadius}px`,
-          background: isTarget ? "rgba(74, 222, 128, 0.08)" : "transparent",
-          border: isTarget ? "2px dashed #4ade80" : "2px solid transparent",
+          background:
+            activeStudent === null
+              ? "transparent"
+              : inTop5
+                ? isTarget
+                  ? "rgba(74, 222, 128, 0.14)"
+                  : "rgba(74, 222, 128, 0.05)"
+                : isTarget
+                  ? "rgba(248, 113, 113, 0.16)"
+                  : "rgba(248, 113, 113, 0.06)",
+          border:
+            activeStudent === null
+              ? "2px solid transparent"
+              : inTop5
+                ? isTarget
+                  ? "2px dashed #4ade80"
+                  : "2px solid rgba(74, 222, 128, 0.78)"
+                : isTarget
+                  ? "2px dashed #f87171"
+                  : "2px solid rgba(248, 113, 113, 0.85)",
+          boxShadow: isTarget
+            ? inTop5
+              ? "0 0 0 2px rgba(74, 222, 128, 0.25)"
+              : "0 0 0 2px rgba(248, 113, 113, 0.25)"
+            : undefined,
         } as CSSProperties
       }
     >
@@ -262,6 +313,7 @@ function PackCluster({
             onHoverStart={onHoverStart}
             onHoverEnd={onHoverEnd}
             onPointerDown={onPointerDown}
+            onOpenSwitchRequest={onOpenSwitchRequest}
           />
         ))}
       </div>
@@ -269,7 +321,13 @@ function PackCluster({
   );
 }
 
-function EmptyPackDropItem({ pack }: { pack: RoomPack }) {
+function EmptyPackDropItem({
+  pack,
+  inTop5,
+}: {
+  pack: RoomPack;
+  inTop5: boolean;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: pack.id });
 
   return (
@@ -277,10 +335,15 @@ function EmptyPackDropItem({ pack }: { pack: RoomPack }) {
       ref={setNodeRef}
       data-empty-pack-drop={pack.id}
       data-drag-over={isOver ? "true" : undefined}
+      data-drag-match={inTop5 ? "top5" : "outside"}
       className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-colors ${
-        isOver
-          ? "border-2 border-dashed border-[#4ade80] bg-[#4ade80]/15 text-white"
-          : "border border-white/10 bg-white/[0.04] text-[#f6f1ea]"
+        inTop5
+          ? isOver
+            ? "border-2 border-dashed border-[#4ade80] bg-[#4ade80]/20 text-white"
+            : "border-2 border-[#4ade80]/80 bg-[#4ade80]/10 text-[#f6f1ea]"
+          : isOver
+            ? "border-2 border-dashed border-[#f87171] bg-[#f87171]/20 text-white"
+            : "border-2 border-[#f87171]/85 bg-[#f87171]/10 text-[#f6f1ea]"
       }`}
     >
       <span className="flex items-center gap-2">
@@ -296,7 +359,11 @@ function EmptyPackDropItem({ pack }: { pack: RoomPack }) {
         </span>
       </span>
       {isOver && (
-        <span className="text-[10px] font-bold uppercase tracking-wider text-[#4ade80]">
+        <span
+          className={`text-[10px] font-bold uppercase tracking-wider ${
+            inTop5 ? "text-[#4ade80]" : "text-[#f87171]"
+          }`}
+        >
           Drop
         </span>
       )}
@@ -307,13 +374,21 @@ function EmptyPackDropItem({ pack }: { pack: RoomPack }) {
 export function GalaxyHome({
   packs,
   students,
+  switchTimeline = [],
   paused = false,
+  switchModalOpen = false,
   onMoveStudent,
+  onOpenSwitchRequest,
+  onOpenForceSwitch,
 }: {
   packs: RoomPack[];
   students: RoomStudent[];
+  switchTimeline?: SwitchTimelineEntry[];
   paused?: boolean;
+  switchModalOpen?: boolean;
   onMoveStudent: (studentId: string, toPackId: string, expectedVersion: number) => void;
+  onOpenSwitchRequest?: (student: RoomStudent) => void;
+  onOpenForceSwitch?: (student: RoomStudent) => void;
 }) {
   const fieldRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -322,6 +397,7 @@ export function GalaxyHome({
 
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [openPackId, setOpenPackId] = useState<string | null>(null);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [activeStudentId, setActiveStudentId] = useState<string | null>(null);
   const [pointerDownPackId, setPointerDownPackId] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -416,7 +492,7 @@ export function GalaxyHome({
   const activePackColor =
     packs.find((p) => p.id === activeStudent?.packId)?.color ?? "#58b6fa";
 
-  const membersByPack = new Map<string, StudentWithEquipped[]>();
+  const membersByPack = new Map<string, RoomStudent[]>();
   for (const stu of students) {
     const list = membersByPack.get(stu.packId) ?? [];
     list.push(stu);
@@ -475,9 +551,7 @@ export function GalaxyHome({
         <div className="flex flex-col items-center gap-1.5 opacity-95">
           <StudentAvatarHalo
             seed={activeStudent.id}
-            equipped={
-              (activeStudent as StudentWithEquipped).equipped ?? {}
-            }
+            equipped={activeStudent.equipped ?? {}}
             ringColor={activePackColor}
           />
           <span className="wv-node-name">{activeStudent.firstName}</span>
@@ -486,13 +560,74 @@ export function GalaxyHome({
     </DragOverlay>
   );
 
+  const pendingStudents = students.filter(
+    (s) => s.switchRequest?.status === "pending",
+  );
+
   return (
-    <GalaxyField fieldRef={fieldRef} paused={paused}>
-      <div className="mb-2 flex shrink-0 items-end justify-between">
+    <GalaxyField fieldRef={fieldRef} paused={paused || switchModalOpen}>
+      <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#58b6fa]">
             Interest Galaxy
           </p>
+        </div>
+        <div role="status" aria-atomic="true" className="relative flex flex-wrap items-center gap-2">
+          {pendingStudents.map((stu) => (
+            <button
+              key={stu.id}
+              type="button"
+              data-testid={`header-switch-badge-${stu.id}`}
+              onClick={() => onOpenSwitchRequest?.(stu)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-200 transition-colors hover:bg-amber-400/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#58b6fa]"
+            >
+              <span aria-hidden="true">⇄</span>
+              <span>Switch request · {stu.firstName}</span>
+            </button>
+          ))}
+          {switchTimeline.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                data-testid="switch-timeline-toggle"
+                aria-expanded={timelineOpen}
+                onClick={() => setTimelineOpen((v) => !v)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#58b6fa]"
+              >
+                <span>Switch log ({switchTimeline.length})</span>
+              </button>
+              {timelineOpen && (
+                <div
+                  data-testid="switch-timeline"
+                  className="absolute right-0 top-full z-40 mt-2 w-72 rounded-2xl border border-[#2a344d] bg-[#111625] p-3 text-left shadow-2xl"
+                >
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
+                    Switch timeline
+                  </p>
+                  <ul className="flex max-h-56 flex-col gap-1.5 overflow-y-auto text-xs">
+                    {switchTimeline.map((entry) => (
+                      <li
+                        key={entry.id}
+                        data-timeline-kind={entry.kind}
+                        className="rounded-lg border border-white/10 bg-[#0b0f1a] px-2.5 py-1.5 text-[#cbd5e1]"
+                      >
+                        <span className="font-bold text-[#f6f1ea]">
+                          {entry.studentFirstName}
+                        </span>{" "}
+                        {entry.kind === "teacher_force_started"
+                          ? "· Forced switch started"
+                          : entry.kind === "teacher_force_applied" && entry.destinationPackId
+                            ? `· Picked ${interestForPack(entry.destinationPackId).label} (forced switch)`
+                            : entry.destinationPackId
+                              ? `· Approved switch to ${interestForPack(entry.destinationPackId).label}`
+                              : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -513,6 +648,7 @@ export function GalaxyHome({
               members={membersByPack.get(pack.id) ?? []}
               activeStudent={activeStudent}
               isPaused={
+                switchModalOpen ||
                 popover?.student.packId === pack.id ||
                 openPackId === pack.id ||
                 activeStudentId !== null ||
@@ -530,6 +666,7 @@ export function GalaxyHome({
               onHoverStart={scheduleOpen}
               onHoverEnd={scheduleClose}
               onPointerDown={(student) => setPointerDownPackId(student.packId)}
+              onOpenSwitchRequest={onOpenSwitchRequest}
             />
           ))}
         </div>
@@ -545,7 +682,11 @@ export function GalaxyHome({
             </p>
             <div className="flex flex-col gap-1.5">
               {emptyPacks.map((pack) => (
-                <EmptyPackDropItem key={pack.id} pack={pack} />
+                <EmptyPackDropItem
+                  key={pack.id}
+                  pack={pack}
+                  inTop5={isInTopInterests(pack.id, activeStudent.topInterests)}
+                />
               ))}
             </div>
           </aside>
@@ -573,7 +714,47 @@ export function GalaxyHome({
           <div className="my-2 text-xs text-slate-300">
             {popover.student.currentLessonTitle ?? "No blocks today"}
           </div>
+          {popover.student.switchRequest?.status === "approved" &&
+            popover.student.switchRequest.toPackId && (
+            <div className="mb-2 rounded-xl border border-[#58b6fa]/30 bg-[#58b6fa]/10 px-2.5 py-1.5 text-[11px] text-[#93c5fd]">
+              Switch to {interestForPack(popover.student.switchRequest.toPackId).label} scheduled (not applied yet)
+            </div>
+          )}
+          {popover.student.switchRequest?.kind === "teacher_force" && (
+            <div className="mb-2 rounded-xl border border-amber-300/30 bg-amber-400/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+              {popover.student.switchRequest.status === "awaiting_pick"
+                ? "Awaiting student pick at boundary"
+                : "Force switch scheduled — student picks at boundary"}
+            </div>
+          )}
           <div className="flex flex-col gap-2">
+            {popover.student.switchRequest?.status === "pending" && onOpenSwitchRequest && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = popover.student;
+                  setPopover(null);
+                  onOpenSwitchRequest(target);
+                }}
+                className="block w-full rounded-[10px] border border-amber-300/60 bg-amber-400/20 px-3 py-2 text-center text-xs font-bold text-amber-200 hover:bg-amber-400/30"
+              >
+                Review switch request
+              </button>
+            )}
+            {!popover.student.switchRequest && onOpenForceSwitch && (
+              <button
+                type="button"
+                data-testid="popover-force-switch"
+                onClick={() => {
+                  const target = popover.student;
+                  setPopover(null);
+                  onOpenForceSwitch(target);
+                }}
+                className="block w-full rounded-[10px] border border-amber-300/45 bg-amber-500/10 px-3 py-2 text-center text-xs font-bold text-amber-200 hover:bg-amber-500/20"
+              >
+                Force switch
+              </button>
+            )}
             {popover.student.currentPathToken && (
               <Link
                 href={`/s/${popover.student.currentPathToken}?student=${popover.student.id}`}

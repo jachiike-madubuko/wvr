@@ -216,22 +216,13 @@ export function PacingTable({
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-white/10 pb-3">
-        <div>
-          <h3
-            className="text-lg font-bold text-[#f6f1ea]"
-            style={{ fontFamily: "var(--font-serif-display)" }}
-          >
-            {subject === "overall"
-              ? "Overall Class Pulse Across All 5 Subjects"
-              : `${activeSubjectLabel} Standards Pace`}
-          </h3>
-          <p className="mt-0.5 text-xs text-[#8892b0]">
-            Sorted automatically by urgency (furthest behind at top). Each
-            standard spans 1–2 weeks; subjects plot directly on each
-            student&apos;s track—no averaged averages hiding struggles.
-          </p>
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+        <h3
+          className="text-lg font-bold text-[#f6f1ea]"
+          style={{ fontFamily: "var(--font-serif-display)" }}
+        >
+          {subject === "overall" ? "Class Pace" : `${activeSubjectLabel} Pace`}
+        </h3>
 
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#8892b0]">
           {SUBJECTS.map((s) => (
@@ -247,7 +238,7 @@ export function PacingTable({
         <table className="w-full min-w-[760px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-[#8892b0]">
-              <th className="w-56 px-3 py-2.5">Student (Sorted by Need)</th>
+              <th className="w-56 px-3 py-2.5">Student</th>
               {weekColumns.map((col) => (
                 <th key={col.offset} className="px-2 py-2.5 text-center">
                   <div

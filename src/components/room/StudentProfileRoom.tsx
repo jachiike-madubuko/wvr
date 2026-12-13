@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { StudentAvatarHalo } from "@/components/avatars/StudentAvatar";
 import { weaverConfig } from "@/domain/config/weaver-config";
 import { PACK_COLORS } from "@/lib/room/types";
+import { interestForPack } from "@/lib/switch-requests/model";
 import {
   buildMasteryNodes,
   type ActionThreadRecord,
@@ -18,6 +19,7 @@ import { CheckInTrend } from "./profile/CheckInTrend";
 import { MasteryChart } from "./profile/MasteryChart";
 import { ProfileDrawer } from "./profile/ProfileDrawer";
 import { WeaverWheelPanel } from "./profile/WeaverWheelPanel";
+import { ForceSwitchModal } from "./SwitchApprovalModal";
 
 function useLiveProfile(initial: StudentProfileSnapshot): StudentProfileSnapshot {
   const [profile, setProfile] = useState<StudentProfileSnapshot>(initial);
@@ -88,10 +90,35 @@ export function StudentProfileRoom({
   const [zoom, setZoom] = useState<MasteryZoom>("day");
   const [filter, setFilter] = useState<MasteryFilter>("both");
   const [wheelDirty, setWheelDirty] = useState(false);
+  const [forceOpen, setForceOpen] = useState(false);
+  const [forceBusy, setForceBusy] = useState(false);
+  const [forcedLocal, setForcedLocal] = useState<StudentProfileSnapshot["switchRequest"]>(null);
+
+  const activeSwitch = profile.switchRequest ?? forcedLocal;
 
   const confirmLeaveIfDirty = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (wheelDirty && !window.confirm("Discard unsaved changes?")) {
       e.preventDefault();
+    }
+  };
+
+  const handleConfirmForce = async () => {
+    if (forceBusy) return;
+    setForceBusy(true);
+    try {
+      const res = await fetch("/api/room/switch-requests/force", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: profile.studentId }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        request?: StudentProfileSnapshot["switchRequest"];
+      };
+      setForcedLocal(data.request ?? null);
+      setForceOpen(false);
+    } finally {
+      setForceBusy(false);
     }
   };
 
@@ -108,8 +135,8 @@ export function StudentProfileRoom({
   }, [flaggedNode, selectedNode]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 px-3 py-6 text-[#f6f1ea] sm:px-6 sm:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-4 px-3 py-5 text-[#f6f1ea] sm:px-6 sm:py-6">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3">
         <div className="flex items-center gap-4">
           <StudentAvatarHalo
             seed={profile.studentId}
@@ -118,9 +145,37 @@ export function StudentProfileRoom({
             size="md"
           />
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
-              {profile.className} · {profile.packLabel}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
+                {profile.className} · {profile.packLabel}
+              </p>
+              {activeSwitch?.status === "pending" && activeSwitch.toPackId && (
+                <span
+                  data-testid="profile-switch-status"
+                  className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200"
+                >
+                  Switch to {interestForPack(activeSwitch.toPackId).label} pending
+                </span>
+              )}
+              {activeSwitch?.status === "approved" && activeSwitch.toPackId && (
+                <span
+                  data-testid="profile-switch-status"
+                  className="rounded-full border border-[#58b6fa]/40 bg-[#58b6fa]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#93c5fd]"
+                >
+                  Moving to {interestForPack(activeSwitch.toPackId).label} at boundary
+                </span>
+              )}
+              {activeSwitch?.kind === "teacher_force" && (
+                <span
+                  data-testid="profile-switch-status"
+                  className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200"
+                >
+                  {activeSwitch.status === "awaiting_pick"
+                    ? "Awaiting student pick"
+                    : "Force switch scheduled (student picks at boundary)"}
+                </span>
+              )}
+            </div>
             <h1
               className="text-3xl font-bold"
               style={{ fontFamily: "var(--font-serif-display)" }}
@@ -131,6 +186,16 @@ export function StudentProfileRoom({
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          {!activeSwitch && (
+            <button
+              type="button"
+              data-testid="profile-force-switch"
+              onClick={() => setForceOpen(true)}
+              className="inline-flex min-h-11 items-center rounded-full border border-amber-300/45 bg-amber-500/10 px-4 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/20"
+            >
+              Force switch
+            </button>
+          )}
           <Link
             href={`/s/${profile.currentPathToken}?student=${profile.studentId}`}
             data-testid="view-current-blocks"
@@ -149,9 +214,36 @@ export function StudentProfileRoom({
         </div>
       </header>
 
-      <section className="rounded-[24px] border border-white/10 bg-[#111728] p-4 sm:p-6">
-        <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
-          SEL · Social-Emotional Learning
+      {profile.switchTimeline && profile.switchTimeline.length > 0 && (
+        <section
+          aria-label="Switch timeline"
+          data-testid="profile-switch-timeline"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#111728] px-4 py-2.5 text-xs text-[#cbd5e1]"
+        >
+          <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
+            Switch log
+          </span>
+          {profile.switchTimeline.map((entry) => (
+            <span
+              key={entry.id}
+              data-timeline-kind={entry.kind}
+              className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px]"
+            >
+              {entry.kind === "teacher_force_started"
+                ? "Forced switch started"
+                : entry.kind === "teacher_force_applied" && entry.destinationPackId
+                  ? `Picked ${interestForPack(entry.destinationPackId).label} (forced)`
+                  : entry.destinationPackId
+                    ? `Approved ${interestForPack(entry.destinationPackId).label}`
+                    : ""}
+            </span>
+          ))}
+        </section>
+      )}
+
+      <section className="rounded-[24px] border border-white/10 bg-[#111728] p-4 sm:p-5">
+        <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8892b0]">
+          SEL
         </p>
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_1px_minmax(0,1.2fr)]">
           <WeaverWheelPanel
@@ -243,6 +335,15 @@ export function StudentProfileRoom({
           if (thread.kind === "sel") setSelThread(thread);
           else setIvThread(thread);
         }}
+      />
+
+      <ForceSwitchModal
+        open={forceOpen}
+        studentFirstName={profile.firstName}
+        currentLabel={profile.packLabel}
+        busy={forceBusy}
+        onConfirm={() => void handleConfirmForce()}
+        onCancel={() => setForceOpen(false)}
       />
     </main>
   );

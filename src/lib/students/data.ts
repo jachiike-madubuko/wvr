@@ -1,5 +1,18 @@
-import type { CollectibleSlot, EquippedLoadout } from "@/lib/collectibles/catalog";
+import {
+  SLOTS,
+  type CollectibleSlot,
+  type EquippedLoadout,
+} from "@/lib/collectibles/catalog";
 import { withTeacherDb } from "@/lib/db";
+import {
+  buildSwitchTimeline,
+  isOpenSwitchStatus,
+  isValidUuid,
+  rowToSwitchRequest,
+  type RequestStatus,
+  type SwitchKind,
+  type SwitchRequest,
+} from "@/lib/switch-requests/model";
 import {
   buildOfflineCoachingPlan,
   type ActionThreadMessage,
@@ -114,12 +127,6 @@ export async function saveWheelScores(
   });
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isValidUuid(value: string): boolean {
-  return UUID_RE.test(value);
-}
-
 export async function getStudentProfile(
   studentId: string,
 ): Promise<StudentProfileSnapshot | null> {
@@ -191,9 +198,10 @@ export async function getStudentProfile(
 
     const collectiblesRes = await client.query<{
       item_id: string;
+      variant: string;
       slot: CollectibleSlot;
     }>(
-      `SELECT item_id, slot
+      `SELECT item_id, variant, slot
          FROM public.student_collectibles
         WHERE student_id = $1::uuid AND equipped = true`,
       [studentId],
@@ -201,8 +209,36 @@ export async function getStudentProfile(
 
     const equipped: EquippedLoadout = {};
     for (const row of collectiblesRes.rows) {
-      equipped[row.slot] = row.item_id;
+      if (!(SLOTS as readonly string[]).includes(row.slot)) continue;
+      equipped[row.slot] = { itemId: row.item_id, variant: row.variant ?? "" };
     }
+
+    const switchRes = await client.query<{
+      id: string;
+      student_id: string;
+      kind: SwitchKind;
+      from_pack_id: string;
+      to_pack_id: string | null;
+      status: RequestStatus;
+      scheduled_for: "next_session" | "next_boundary" | null;
+      decided_at: Date | null;
+      applied_at: Date | null;
+      created_at: Date;
+    }>(
+      `SELECT id, student_id, kind, from_pack_id, to_pack_id, status, scheduled_for, decided_at, applied_at, created_at
+         FROM public.student_group_switch_requests
+        WHERE student_id = $1::uuid
+        ORDER BY created_at DESC`,
+      [studentId],
+    );
+    const switchRows: SwitchRequest[] = switchRes.rows.map((sr) =>
+      rowToSwitchRequest(sr),
+    );
+    const switchRequest =
+      switchRows.find((r) => isOpenSwitchStatus(r.status)) ?? null;
+    const switchTimeline = buildSwitchTimeline(switchRows, {
+      [stu.id]: stu.first_name,
+    });
 
     const checkins: SelCheckIn[] = checkinRes.rows.map((c) => ({
       date: c.checkin_date,
@@ -272,6 +308,8 @@ export async function getStudentProfile(
       packId: stu.pack_id ?? "pack_space",
       packLabel: stu.pack_label ?? "Space",
       equipped,
+      switchRequest,
+      switchTimeline,
       wheel,
       checkins,
       events,

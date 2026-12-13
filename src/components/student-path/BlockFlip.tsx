@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   useCallback,
@@ -9,18 +10,10 @@ import {
   useState,
   type MouseEvent,
 } from "react";
-import { CollectibleIcon } from "@/components/avatars/CollectibleSvg";
 import { StudentAvatarHalo } from "@/components/avatars/StudentAvatar";
 import { nodeLook } from "@/lib/avatars/look";
 import { FACE } from "@/lib/blocks/library";
-import {
-  type CollectibleItem,
-  RARITY_META,
-  type StudentCollectibleRecord,
-  evaluateMilestonesForPack,
-  loadoutFromCollectibles,
-} from "@/lib/collectibles/catalog";
-import { RIDDLE } from "@/lib/lesson/space-pins";
+import { loadoutFromCollectibles } from "@/lib/collectibles/catalog";
 import { PACK_COLORS } from "@/lib/room/types";
 import type {
   StudentCollectiblesBundle,
@@ -29,8 +22,6 @@ import type {
 import {
   buildMosaicDeck,
   isBlockUnlocked,
-  isCorrectRiddle,
-  nextAttemptState,
   resolveInitialStudent,
   type MosaicBlock,
   type RawPathPayload,
@@ -40,10 +31,39 @@ import {
   mosaicRowSpan,
   mosaicTileHeight,
 } from "@/lib/student-path/mosaic-layout";
-import { BreakTimer } from "./BreakTimer";
-import { CollectibleInventory } from "./CollectibleInventory";
-import { DrawPad } from "./DrawPad";
+import {
+  mergeEquippedInventory,
+  toWorldBlocks,
+  toWorldInventory,
+} from "@/lib/student-path/world-adapter";
+import {
+  interestForPack,
+  type PackId,
+  type StudentSwitchState,
+  type SwitchRequest,
+} from "@/lib/switch-requests/model";
+import { BlockActivityCard, type BlockSubmitResult } from "./BlockActivityCard";
 import { StudentSwitchModal } from "./StudentSwitchModal";
+import { TrophyBagPanel } from "./TrophyBagPanel";
+import { mapPackIdToBiome } from "./world/biomes";
+import { buildCompletionEvent } from "./world/logic";
+import type {
+  EquippedLoadout as WorldEquippedLoadout,
+  InventoryItemRecord,
+  WorldBlockCompletion,
+} from "./world/types";
+
+const StudentWorldView = dynamic(
+  () => import("./world/StudentWorldView").then((m) => m.StudentWorldView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center bg-black text-sm text-slate-300">
+        Loading 3D world...
+      </div>
+    ),
+  },
+);
 
 type FlipRect = { left: number; top: number; width: number; height: number };
 type FlipState = {
@@ -52,21 +72,6 @@ type FlipState = {
   phase: "unsettled" | "open";
 };
 
-const BRAIN_PAIRS: [string, string][] = [
-  ["10", "5 + 5"],
-  ["12", "6 + 6"],
-  ["16", "8 + 8"],
-];
-
-function wordCount(text: string): number {
-  return text.trim().split(/\s+/).filter(Boolean).length;
-}
-
-function formatClock(seconds: number): string {
-  const whole = Math.floor(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
 export function BlockFlip({
   token,
   payload,
@@ -74,6 +79,7 @@ export function BlockFlip({
   roster,
   initialStudentId,
   initialCollectiblesByStudent,
+  initialSwitchRequestsByStudent,
   simulationEnabled = false,
   demoStudentIds,
 }: {
@@ -83,21 +89,28 @@ export function BlockFlip({
   roster: StudentRosterItem[];
   initialStudentId?: string | null;
   initialCollectiblesByStudent?: Record<string, StudentCollectiblesBundle>;
+  initialSwitchRequestsByStudent?: Record<string, StudentSwitchState>;
   simulationEnabled?: boolean;
   demoStudentIds?: string[];
 }) {
   const deck = useMemo(() => buildMosaicDeck(payload), [payload]);
+  const worldBlocks = useMemo(() => toWorldBlocks(deck), [deck]);
   const [student, setStudent] = useState<StudentRosterItem | null>(() =>
     resolveInitialStudent(roster, initialStudentId),
   );
-  const [activeTab, setActiveTab] = useState<"blocks" | "inventory">("blocks");
+  const [activeTab, setActiveTab] = useState<"blocks" | "world" | "inventory">("blocks");
   const [completedIds, setCompletedIds] =
     useState<string[]>(initialCompletedIds);
   const [collectiblesByStudent, setCollectiblesByStudent] = useState<
     Record<string, StudentCollectiblesBundle>
   >(() => initialCollectiblesByStudent ?? {});
-  const [busyItemId, setBusyItemId] = useState<string | null>(null);
-  const [unlockToast, setUnlockToast] = useState<CollectibleItem | null>(null);
+  const [switchRequestsByStudent, setSwitchRequestsByStudent] = useState<
+    Record<string, StudentSwitchState>
+  >(() => initialSwitchRequestsByStudent ?? {});
+  const [submittingSwitch, setSubmittingSwitch] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+  const [selectedForcePickId, setSelectedForcePickId] = useState<PackId | null>(null);
+  const [appliedNotice, setAppliedNotice] = useState<string | null>(null);
   const [simBusy, setSimBusy] = useState(false);
   const [simToast, setSimToast] = useState<string | null>(null);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
@@ -106,33 +119,10 @@ export function BlockFlip({
   const [flip, setFlip] = useState<FlipState | null>(null);
   const [shakeId, setShakeId] = useState<string | null>(null);
   const [justUnlockedId, setJustUnlockedId] = useState<string | null>(null);
-  const [burst, setBurst] = useState(false);
   const [viewport, setViewport] = useState({ width: 800, height: 800 });
   const flipTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
-  const burstTimerRef = useRef<number | null>(null);
-
-  // Activity state inside flipped card
-  const openedAtRef = useRef<number>(0);
-  const [watched, setWatched] = useState(0);
-  const [strokes, setStrokes] = useState(0);
-  const [pickedChoice, setPickedChoice] = useState<string | null>(null);
-  const [attemptState, setAttemptState] = useState<{
-    attempts: number;
-    wrongChoices: string[];
-  }>({ attempts: 0, wrongChoices: [] });
-  const [riddleFeedback, setRiddleFeedback] = useState<string | null>(null);
-  const [riddleGuess, setRiddleGuess] = useState("");
-  const [clueCount, setClueCount] = useState(0);
-  const [tens, setTens] = useState(0);
-  const [ones, setOnes] = useState(0);
-  const [readDepth, setReadDepth] = useState(0);
-  const [writeBody, setWriteBody] = useState("");
-  const [matchedPairs, setMatchedPairs] = useState<number[]>([]);
-  const [firstTile, setFirstTile] = useState<string | null>(null);
-  const [timerReady, setTimerReady] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const sync = () =>
@@ -144,7 +134,6 @@ export function BlockFlip({
       if (flipTimerRef.current) window.clearTimeout(flipTimerRef.current);
       if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
       if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
-      if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
     };
   }, []);
 
@@ -160,7 +149,6 @@ export function BlockFlip({
     setFlip((cur) => (cur ? { ...cur, phase: "unsettled" } : null));
     closeTimerRef.current = window.setTimeout(() => {
       setFlip(null);
-      setBurst(false);
     }, 480);
   }, []);
 
@@ -188,22 +176,6 @@ export function BlockFlip({
     }
 
     const r = event.currentTarget.getBoundingClientRect();
-    openedAtRef.current = Date.now();
-    setWatched(0);
-    setStrokes(0);
-    setPickedChoice(null);
-    setAttemptState({ attempts: 0, wrongChoices: [] });
-    setRiddleFeedback(null);
-    setRiddleGuess("");
-    setClueCount(0);
-    setTens(0);
-    setOnes(0);
-    setReadDepth(0);
-    setWriteBody("");
-    setMatchedPairs([]);
-    setFirstTile(null);
-    setTimerReady(false);
-    setBurst(false);
 
     if (flipTimerRef.current) window.clearTimeout(flipTimerRef.current);
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
@@ -222,162 +194,178 @@ export function BlockFlip({
     }, 20);
   };
 
-  const canComplete = (() => {
-    if (!activeBlock) return false;
-    if (activeBlock.kind === "video.story") {
-      const dur = activeBlock.dur ?? 186;
-      return dur > 0 ? watched / dur >= 0.9 : true;
-    }
-    if (activeBlock.kind === "image.draw" || activeBlock.kind === "image.art") {
-      return strokes >= 1;
-    }
-    if (activeBlock.kind === "text.question") return pickedChoice !== null;
-    if (activeBlock.kind === "riddle") return riddleGuess.trim().length > 0;
-    if (activeBlock.kind === "placeholder") return true;
-    if (activeBlock.kind === "pbl.manipulative") return tens * 10 + ones === 10;
-    if (activeBlock.kind === "text.read") return readDepth >= 0.9;
-    if (activeBlock.kind === "text.write") return wordCount(writeBody) >= 15;
-    if (activeBlock.kind === "game.brain") return matchedPairs.length >= 3;
-    if (activeBlock.kind === "pbl.social") return timerReady;
-    return true;
-  })();
-
-  const mutateCollectible = async (
-    studentId: string,
-    action: "unlock" | "equip" | "unequip",
-    item: CollectibleItem,
-    recallNote?: string,
-  ): Promise<boolean> => {
-    setBusyItemId(item.id);
+  const handleAskSwitch = async (toPackId: PackId) => {
+    if (!student || submittingSwitch) return;
+    setSubmittingSwitch(true);
+    setSwitchError(null);
     try {
       const res = await fetch(
-        `/api/student-path/${encodeURIComponent(token)}/collectibles`,
+        `/api/student-path/${encodeURIComponent(token)}/switch-request`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            studentId,
-            action,
-            itemId: item.id,
-            ...(recallNote ? { recallNote } : {}),
-          }),
+          body: JSON.stringify({ studentId: student.id, toPackId }),
         },
       );
-      if (!res.ok) return false;
       const data = (await res.json()) as {
-        ok: boolean;
-        items: StudentCollectibleRecord[];
+        ok?: boolean;
+        request?: SwitchRequest;
+        error?: string;
       };
-      if (data.ok && Array.isArray(data.items)) {
-        setCollectiblesByStudent((prev) => ({
-          ...prev,
-          [studentId]: {
-            packId: prev[studentId]?.packId ?? "pack_space",
-            items: data.items,
-          },
-        }));
-        if (action === "unlock") {
-          setUnlockToast(item);
-        }
-        return true;
+      if (!res.ok || !data.ok || !data.request) {
+        setSwitchError(data.error ?? "Could not send request.");
+        return;
       }
-      return false;
+      setSwitchRequestsByStudent((prev) => ({
+        ...prev,
+        [student.id]: { active: data.request!, lastDenied: null },
+      }));
+      setAppliedNotice(null);
+    } catch {
+      setSwitchError("Network error while sending request.");
     } finally {
-      setBusyItemId(null);
+      setSubmittingSwitch(false);
     }
   };
 
-  const recordAttempt = useCallback((answer: string | null, correct: boolean) => {
-    setAttemptState((cur) => nextAttemptState(cur, answer, correct));
-  }, []);
-
-  const handleComplete = async () => {
-    if (!activeBlock || !student || !canComplete || saving) return;
-    if (activeBlock.kind === "placeholder") {
-      closeFlip();
-      return;
-    }
-
-    let submitAttempts = attemptState.attempts;
-    let submitWrong = attemptState.wrongChoices;
-    if (activeBlock.kind === "riddle") {
-      const guess = riddleGuess.trim();
-      const next = nextAttemptState(
-        attemptState,
-        guess,
-        isCorrectRiddle(guess, RIDDLE.answer),
-      );
-      submitAttempts = next.attempts;
-      submitWrong = next.wrongChoices;
-      setAttemptState(next);
-    }
-
-    setSaving(true);
-    const dwellMs = Math.max(1000, Date.now() - openedAtRef.current);
-    const nextCompleted = completedIds.includes(activeBlock.id)
-      ? completedIds
-      : [...completedIds, activeBlock.id];
-
-    const finalAttempts = Math.max(1, submitAttempts);
-
+  const handleConfirmForcePick = async (toPackId: PackId) => {
+    if (!student || submittingSwitch) return;
+    setSubmittingSwitch(true);
+    setSwitchError(null);
     try {
+      const res = await fetch(
+        `/api/student-path/${encodeURIComponent(token)}/switch-pick`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ studentId: student.id, toPackId }),
+        },
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        packId?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.packId) {
+        setSwitchError(data.error ?? "Could not save pick.");
+        return;
+      }
+      setCollectiblesByStudent((prev) => {
+        const cur = prev[student.id] ?? { packId: "pack_space", items: [] };
+        return {
+          ...prev,
+          [student.id]: { ...cur, packId: data.packId! },
+        };
+      });
+      setSwitchRequestsByStudent((prev) => ({
+        ...prev,
+        [student.id]: { active: null, lastDenied: null },
+      }));
+      setSelectedForcePickId(null);
+      setAppliedNotice(interestForPack(data.packId).label);
+    } catch {
+      setSwitchError("Network error while saving pick.");
+    } finally {
+      setSubmittingSwitch(false);
+    }
+  };
+
+  const saveBlockSession = useCallback(
+    async (args: {
+      studentId: string;
+      block: MosaicBlock;
+      completedBlockIds: string[];
+      dwellMs: number;
+      attempts: number;
+      wrongChoices: string[];
+    }): Promise<boolean> => {
       const res = await fetch(
         `/api/student-path/${encodeURIComponent(token)}/session`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            studentId: student.id,
-            completedBlockIds: nextCompleted,
-            blockMs: { [activeBlock.id]: dwellMs },
+            studentId: args.studentId,
+            completedBlockIds: args.completedBlockIds,
+            blockMs: { [args.block.id]: args.dwellMs },
             blockEvents: [
               {
-                blockId: activeBlock.id,
-                subject: activeBlock.subject,
-                attempts: finalAttempts,
-                durationSec: Math.max(1, Math.round(dwellMs / 1000)),
-                errorLog: submitWrong,
+                blockId: args.block.id,
+                subject: args.block.subject,
+                attempts: Math.max(1, args.attempts),
+                durationSec: Math.max(1, Math.round(args.dwellMs / 1000)),
+                errorLog: args.wrongChoices,
               },
             ],
           }),
         },
       );
-      if (res.ok) {
-        setBurst(true);
-        const currentIdx = deck.findIndex((b) => b.id === activeBlock.id);
+      return res.ok;
+    },
+    [token],
+  );
+
+  const handleFlipSubmit = useCallback(
+    async (result: BlockSubmitResult): Promise<boolean> => {
+      if (!student) return false;
+      const nextCompleted = completedIds.includes(result.block.id)
+        ? completedIds
+        : [...completedIds, result.block.id];
+      const ok = await saveBlockSession({
+        studentId: student.id,
+        block: result.block,
+        completedBlockIds: nextCompleted,
+        dwellMs: result.dwellMs,
+        attempts: result.attempts,
+        wrongChoices: result.wrongChoices,
+      });
+      if (ok) {
+        const currentIdx = deck.findIndex((b) => b.id === result.block.id);
         const nextBlock = deck[currentIdx + 1];
         setCompletedIds(nextCompleted);
-
-        const bundle = collectiblesByStudent[student.id] ?? {
-          packId: "pack_space",
-          items: [],
-        };
-        const newlyUnlocked = evaluateMilestonesForPack({
-          packId: bundle.packId,
-          completedBlockCount: nextCompleted.length,
-          totalBlocks: Math.min(deck.length, 5),
-          adaptiveCredits: 0,
-          unlockedItemIds: bundle.items.map((r) => r.itemId),
-        });
-        for (const item of newlyUnlocked) {
-          await mutateCollectible(
-            student.id,
-            "unlock",
-            item,
-            item.defaultRecallNote,
-          );
-        }
-
-        if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
-        burstTimerRef.current = window.setTimeout(() => {
-          if (nextBlock) setJustUnlockedId(nextBlock.id);
-          closeFlip();
-        }, 550);
+        if (nextBlock) setJustUnlockedId(nextBlock.id);
       }
-    } finally {
-      setSaving(false);
-    }
-  };
+      return ok;
+    },
+    [student, completedIds, deck, saveBlockSession],
+  );
+
+  const handleWorldBlockComplete = useCallback(
+    async (event: WorldBlockCompletion) => {
+      if (!student) return;
+      const mosaicBlock = deck.find((b) => b.id === event.blockId);
+      if (!mosaicBlock) return;
+      const ok = await saveBlockSession({
+        studentId: student.id,
+        block: mosaicBlock,
+        completedBlockIds: event.completedBlockIds,
+        dwellMs: event.dwellMs,
+        attempts: event.attempts,
+        wrongChoices: event.errorLog,
+      });
+      if (ok) {
+        setCompletedIds(event.completedBlockIds);
+      }
+    },
+    [student, deck, saveBlockSession],
+  );
+
+  const handleWorldEquipChange = useCallback(
+    (_nextLoadout: WorldEquippedLoadout, nextInventory: InventoryItemRecord[]) => {
+      if (!student) return;
+      setCollectiblesByStudent((prev) => {
+        const cur = prev[student.id] ?? { packId: "pack_space", items: [] };
+        return {
+          ...prev,
+          [student.id]: {
+            ...cur,
+            items: mergeEquippedInventory(cur.items, nextInventory),
+          },
+        };
+      });
+    },
+    [student],
+  );
 
   const showSimulationControls =
     simulationEnabled &&
@@ -419,6 +407,49 @@ export function BlockFlip({
     }
   };
 
+  const handleDemoSetCredits = async (nextCredits: number) => {
+    if (!student || simBusy) return;
+    const prevCredits = collectiblesByStudent[student.id]?.credits ?? 4;
+    setCollectiblesByStudent((prev) => {
+      const cur = prev[student.id] ?? { packId: "pack_space", items: [] };
+      return {
+        ...prev,
+        [student.id]: { ...cur, credits: nextCredits },
+      };
+    });
+    setSimBusy(true);
+    try {
+      const res = await fetch("/api/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set_credits",
+          studentId: student.id,
+          credits: nextCredits,
+        }),
+      });
+      if (!res.ok) {
+        setCollectiblesByStudent((prev) => {
+          const cur = prev[student.id] ?? { packId: "pack_space", items: [] };
+          return {
+            ...prev,
+            [student.id]: { ...cur, credits: prevCredits },
+          };
+        });
+      }
+    } catch {
+      setCollectiblesByStudent((prev) => {
+        const cur = prev[student.id] ?? { packId: "pack_space", items: [] };
+        return {
+          ...prev,
+          [student.id]: { ...cur, credits: prevCredits },
+        };
+      });
+    } finally {
+      setSimBusy(false);
+    }
+  };
+
   if (!student) {
     return (
       <main
@@ -436,9 +467,6 @@ export function BlockFlip({
           >
             {payload.title ?? "Sunny and her sister on Station Luna"}
           </h1>
-          <p className="mt-2 text-sm text-[#8892b0]">
-            Tap your first name to begin.
-          </p>
           {token === "demo-space-lesson" && (
             <Link
               href="/"
@@ -467,7 +495,9 @@ export function BlockFlip({
                 onClick={() => {
                   setStudent(item);
                   setActiveTab("blocks");
-                  setUnlockToast(null);
+                  setSwitchError(null);
+                  setSelectedForcePickId(null);
+                  setAppliedNotice(null);
                 }}
                 className="flex flex-col items-center gap-2.5 rounded-2xl border border-white/15 bg-[#12151f] px-4 py-5 text-lg font-bold text-[#f6f1ea] transition-transform hover:-translate-y-0.5 hover:border-[#58b6fa]"
               >
@@ -492,8 +522,15 @@ export function BlockFlip({
     packId: "pack_space",
     items: [],
   };
+  const currentInterest = interestForPack(studentBundle.packId);
+  const studentSwitchState = switchRequestsByStudent[student.id] ?? {
+    active: null,
+    lastDenied: null,
+  };
   const studentLoadout = loadoutFromCollectibles(studentBundle.items);
   const studentRingColor = PACK_COLORS[studentBundle.packId] ?? "#38bdf8";
+  const studentLook = nodeLook(student.id);
+  const worldInventory = toWorldInventory(studentBundle.items);
 
   const focusW = Math.min(460, viewport.width * 0.92);
   const focusH = Math.min(620, Math.max(500, viewport.height * 0.8));
@@ -511,39 +548,154 @@ export function BlockFlip({
 
   return (
     <div style={{ background: "var(--student-bg)" }} className="min-h-screen">
-      <main className="mx-auto flex min-h-screen max-w-[760px] flex-col gap-5 px-4 py-8 text-[#f6f1ea]">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5">
+      <main
+        className={`mx-auto flex min-h-screen flex-col text-[#f6f1ea] ${
+          activeTab === "world"
+            ? "w-full gap-0"
+            : activeTab === "inventory"
+              ? "max-w-[980px] gap-3.5 px-4 py-4"
+              : "max-w-[760px] gap-3.5 px-4 py-4"
+        }`}
+      >
+        {/* Condensed single-row student header + tabs */}
+        <header
+          className={`flex flex-wrap items-center justify-between gap-3 border-b border-white/10 ${
+            activeTab === "world" ? "min-h-16 px-4 py-2" : "pb-2.5"
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
             <div data-testid="student-deck-avatar" className="shrink-0">
               <StudentAvatarHalo
                 seed={student.id}
                 look={nodeLook(student.id)}
                 equipped={studentLoadout}
                 ringColor={studentRingColor}
-                size="md"
+                size="sm"
               />
             </div>
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#58b6fa]">
-                Grade 2 · {payload.packLabel ?? "Space"} · {student.firstName}
-              </p>
-              <h1
-                className="mt-1 text-2xl font-bold"
-                style={{ fontFamily: "var(--font-serif-display)" }}
-              >
-                {payload.title ?? "Sunny and her sister on Station Luna"}
-              </h1>
-              <p
-                data-testid="deck-progress"
-                className="mt-1 text-xs text-[#8892b0]"
-              >
-                {doneCount} of {deck.length} done
-              </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold text-[#f6f1ea]">
+                  {student.firstName}
+                </span>
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#58b6fa]">
+                  Grade 2 · {currentInterest.label}
+                </span>
+                <span
+                  data-testid="deck-progress"
+                  className="text-xs text-[#8892b0]"
+                >
+                  {doneCount} of {deck.length} done
+                </span>
+              </div>
+              {activeTab === "blocks" && (
+                <h1
+                  className="truncate text-lg font-bold leading-tight"
+                  style={{ fontFamily: "var(--font-serif-display)" }}
+                >
+                  {payload.title ?? "Sunny and her sister on Station Luna"}
+                </h1>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {showSimulationControls && (
+          <div className="flex flex-wrap items-center gap-2">
+            <nav aria-label="Student views" className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="student-tab-blocks"
+                onClick={() => {
+                  setActiveTab("blocks");
+                  setSwitchError(null);
+                  setSelectedForcePickId(null);
+                  setAppliedNotice(null);
+                }}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  activeTab === "blocks"
+                    ? "bg-[#58b6fa] text-[#08121e]"
+                    : "bg-[#121622] text-[#cbd5e1] hover:text-white"
+                }`}
+              >
+                Blocks
+              </button>
+              <button
+                type="button"
+                data-testid="student-tab-world"
+                onClick={() => {
+                  if (flipTimerRef.current) window.clearTimeout(flipTimerRef.current);
+                  if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+                  setFlip(null);
+                  setActiveTab("world");
+                  setSwitchError(null);
+                  setSelectedForcePickId(null);
+                  setAppliedNotice(null);
+                }}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  activeTab === "world"
+                    ? "bg-[#58b6fa] text-[#08121e]"
+                    : "bg-[#121622] text-[#cbd5e1] hover:text-white"
+                }`}
+              >
+                3D World
+              </button>
+              <button
+                type="button"
+                data-testid="student-tab-trophy-bag"
+                onClick={() => {
+                  setActiveTab("inventory");
+                  setSwitchError(null);
+                  setSelectedForcePickId(null);
+                }}
+                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  activeTab === "inventory"
+                    ? "bg-[#58b6fa] text-[#08121e]"
+                    : "bg-[#121622] text-[#cbd5e1] hover:text-white"
+                }`}
+              >
+                <span>Trophy Bag</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    activeTab === "inventory"
+                      ? "bg-[#08121e]/15 text-[#08121e]"
+                      : "bg-white/10 text-[#cbd5e1]"
+                  }`}
+                >
+                  {studentBundle.items.length}
+                </span>
+              </button>
+            </nav>
+
+            {showSimulationControls && activeTab === "inventory" && (
+              <div
+                className="flex items-center gap-1"
+                role="group"
+                aria-label="Demo credits"
+              >
+                <button
+                  type="button"
+                  data-testid="demo-add-credits"
+                  disabled={simBusy || (studentBundle.credits ?? 4) >= 10}
+                  onClick={() =>
+                    void handleDemoSetCredits(
+                      Math.min(10, (studentBundle.credits ?? 4) + 2),
+                    )
+                  }
+                  className="rounded-full border border-dashed border-white/25 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-[#cbd5e1] transition-colors hover:border-white/40 hover:bg-white/10 disabled:opacity-45"
+                >
+                  +2 cr
+                </button>
+                <button
+                  type="button"
+                  data-testid="demo-fill-credits"
+                  disabled={simBusy || (studentBundle.credits ?? 4) >= 10}
+                  onClick={() => void handleDemoSetCredits(10)}
+                  className="rounded-full border border-dashed border-[#48e29a]/40 bg-[#48e29a]/10 px-2.5 py-1 text-[11px] font-semibold text-[#6ee7b7] transition-colors hover:bg-[#48e29a]/20 disabled:opacity-45"
+                >
+                  Set 10 cr
+                </button>
+              </div>
+            )}
+            {showSimulationControls && activeTab === "blocks" && (
               <div
                 className="flex flex-wrap items-center gap-1.5"
                 role="group"
@@ -556,7 +708,7 @@ export function BlockFlip({
                     data-testid={`simulate-${kind}`}
                     disabled={simBusy}
                     onClick={() => void runSimulation(kind)}
-                    className="rounded-full border border-dashed border-white/25 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-[#cbd5e1] transition-colors hover:border-white/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#58b6fa] disabled:opacity-45"
+                    className="rounded-full border border-dashed border-white/25 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold text-[#cbd5e1] transition-colors hover:border-white/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#58b6fa] disabled:opacity-45"
                   >
                     {kind === "fast"
                       ? "Simulate fast student"
@@ -569,7 +721,7 @@ export function BlockFlip({
               <Link
                 href="/"
                 data-testid="demo-back-home"
-                className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10"
+                className="rounded-full border border-white/15 px-3 py-1 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10"
               >
                 ← Home
               </Link>
@@ -581,10 +733,9 @@ export function BlockFlip({
                 if (flipTimerRef.current) window.clearTimeout(flipTimerRef.current);
                 if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
                 setFlip(null);
-                setBurst(false);
                 setSwitchModalOpen(true);
               }}
-              className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10"
+              className="rounded-full border border-white/15 px-3 py-1 text-xs font-semibold text-[#cbd5e1] hover:bg-white/10"
             >
               Switch
             </button>
@@ -595,7 +746,7 @@ export function BlockFlip({
           <div
             data-testid="sim-toast"
             role="status"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-[#58b6fa]/40 bg-[#58b6fa]/10 px-4 py-2.5 text-xs text-[#e2e8f0]"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-[#58b6fa]/40 bg-[#58b6fa]/10 px-4 py-2 text-xs text-[#e2e8f0]"
           >
             <span>{simToast}</span>
             <div className="flex items-center gap-2">
@@ -617,117 +768,91 @@ export function BlockFlip({
           </div>
         )}
 
-        {/* Blocks / Inventory Tabs */}
-        <nav
-          aria-label="Student views"
-          className="flex items-center gap-2 border-b border-white/10 pb-2"
-        >
-          <button
-            type="button"
-            data-testid="student-tab-blocks"
-            onClick={() => setActiveTab("blocks")}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
-              activeTab === "blocks"
-                ? "bg-[#58b6fa] text-[#08121e]"
-                : "bg-[#121622] text-[#cbd5e1] hover:text-white"
-            }`}
-          >
-            Blocks
-          </button>
-          <button
-            type="button"
-            data-testid="student-tab-inventory"
-            onClick={() => setActiveTab("inventory")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
-              activeTab === "inventory"
-                ? "bg-[#58b6fa] text-[#08121e]"
-                : "bg-[#121622] text-[#cbd5e1] hover:text-white"
-            }`}
-          >
-            <span>Inventory</span>
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                activeTab === "inventory"
-                  ? "bg-[#08121e]/15 text-[#08121e]"
-                  : "bg-white/10 text-[#cbd5e1]"
-              }`}
-            >
-              {studentBundle.items.length}
-            </span>
-          </button>
-        </nav>
-
-        {unlockToast && (
+        {activeTab === "world" ? (
           <div
-            data-testid="unlock-toast"
-            role="status"
-            style={{
-              borderColor: RARITY_META[unlockToast.rarity].border,
-              backgroundColor: RARITY_META[unlockToast.rarity].bg,
-            }}
-            className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3"
+            data-testid="student-world-stage"
+            className="relative h-[calc(100dvh-64px)] w-full overflow-hidden"
           >
-            <div className="flex items-center gap-3">
-              <CollectibleIcon
-                itemId={unlockToast.id}
-                className="h-9 w-9 shrink-0"
-              />
-              <div>
-                <p
-                  style={{ color: RARITY_META[unlockToast.rarity].color }}
-                  className="text-[10px] font-extrabold uppercase tracking-[0.14em]"
-                >
-                  New {unlockToast.rarity} Collectible Unlocked!
-                </p>
-                <p className="text-sm font-bold text-[#f6f1ea]">
-                  {unlockToast.name}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {activeTab !== "inventory" && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("inventory")}
-                  className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/25"
-                >
-                  Equip
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label="Dismiss unlock notice"
-                onClick={() => setUnlockToast(null)}
-                className="rounded-lg px-2 py-1 text-xs text-[#cbd5e1] hover:bg-white/10"
-              >
-                ✕
-              </button>
-            </div>
+            <StudentWorldView
+              student={{ id: student.id, firstName: student.firstName }}
+              avatar={{
+                face: studentLook.face,
+                hair: studentLook.hair,
+                shirt: studentLook.shirt,
+                ringColor: studentRingColor,
+              }}
+              biome={mapPackIdToBiome(studentBundle.packId)}
+              lessonTitle={payload.title ?? "Sunny and her sister on Station Luna"}
+              blocks={worldBlocks}
+              completedIds={completedIds}
+              inventory={worldInventory}
+              standalone={false}
+              hideTopBar={true}
+              onBlockComplete={handleWorldBlockComplete}
+              onEquipChange={handleWorldEquipChange}
+              onRequest2DFallback={() => setActiveTab("blocks")}
+              renderBlockOverlay={({ block, stopIndex, onComplete, onClose }) => {
+                const mosaicBlock =
+                  deck[stopIndex] ?? deck.find((b) => b.id === block.id);
+                if (!mosaicBlock) return null;
+                return (
+                  <div
+                    className="absolute inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[3px]"
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget) onClose();
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") onClose();
+                    }}
+                  >
+                    <div
+                      data-testid="world-block-modal"
+                      className="h-[min(620px,84vh)] w-[min(460px,92vw)]"
+                    >
+                      <BlockActivityCard
+                        block={mosaicBlock}
+                        index={stopIndex}
+                        done={completedIds.includes(mosaicBlock.id)}
+                        burstDelayMs={0}
+                        onClose={onClose}
+                        onSubmit={async (result) => {
+                          const now = Date.now();
+                          const event = buildCompletionEvent({
+                            block,
+                            openedAtMs: now - result.dwellMs,
+                            nowMs: now,
+                            attempts: result.attempts,
+                            errorLog: result.wrongChoices,
+                            existingCompletedIds: completedIds,
+                            orderedBlocks: worldBlocks,
+                          });
+                          onComplete(event);
+                          return true;
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              }}
+            />
           </div>
-        )}
-
-        {activeTab === "inventory" ? (
-          <CollectibleInventory
+        ) : activeTab === "inventory" ? (
+          <TrophyBagPanel
             studentId={student.id}
             firstName={student.firstName}
             packId={studentBundle.packId}
+            topInterests={studentBundle.topInterests}
+            credits={studentBundle.credits ?? 4}
             records={studentBundle.items}
-            busyItemId={busyItemId}
-            onEquipToggle={async (item, currentlyEquipped) => {
-              await mutateCollectible(
-                student.id,
-                currentlyEquipped ? "unequip" : "equip",
-                item,
-              );
-            }}
-            onUnlockItem={async (item) => {
-              await mutateCollectible(
-                student.id,
-                "unlock",
-                item,
-                item.defaultRecallNote,
-              );
-            }}
+            switchState={studentSwitchState}
+            selectedPickId={selectedForcePickId}
+            appliedNotice={appliedNotice}
+            submittingSwitch={submittingSwitch}
+            switchError={switchError}
+            onAskSwitch={(toPackId) => void handleAskSwitch(toPackId)}
+            onSelectPick={(toPackId) => setSelectedForcePickId(toPackId)}
+            onConfirmPick={(toPackId) => void handleConfirmForcePick(toPackId)}
+            onCancelPick={() => setSelectedForcePickId(null)}
           />
         ) : (
           <div
@@ -895,467 +1020,14 @@ export function BlockFlip({
                 </div>
 
                 {/* Back Face (interactive activity card) */}
-                <div
-                  role="dialog"
-                  aria-modal="true"
-                  style={{
-                    backfaceVisibility: "hidden",
-                    WebkitBackfaceVisibility: "hidden",
-                    transform: "rotateY(180deg)",
-                    borderRadius: "var(--radius-pin)",
-                    background: flipFace.bg,
-                    color: flipFace.ink,
-                  }}
-                  className="absolute inset-0 flex flex-col gap-3 overflow-auto p-5 shadow-2xl"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black uppercase tracking-[0.16em]">
-                      {flipFace.kicker}
-                    </span>
-                    <span className="flex items-center gap-2.5">
-                      <span
-                        style={{
-                          background: flipFace.ink,
-                          color: flipFace.bg,
-                        }}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-black"
-                      >
-                        {completedIds.includes(activeBlock.id)
-                          ? "✓"
-                          : activeIndex + 1}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="Close"
-                        onClick={closeFlip}
-                        className="flex h-6 w-6 items-center justify-center rounded-full bg-black/15 text-xs font-bold"
-                      >
-                        ✕
-                      </button>
-                    </span>
-                  </div>
-
-                  <div>
-                    <h2
-                      className="text-2xl font-semibold leading-tight"
-                      style={{ fontFamily: "var(--font-serif-display)" }}
-                    >
-                      {activeBlock.title}
-                    </h2>
-                    <p className="mt-1 text-sm opacity-90">
-                      {activeBlock.instr}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-1 flex-col gap-3 overflow-auto rounded-2xl bg-black/10 p-3.5">
-                    {activeBlock.kind === "video.story" && (
-                      <>
-                        <div className="relative h-48 overflow-hidden rounded-xl bg-[#1a1410]">
-                          {activeBlock.videoSrc && (
-                            <iframe
-                              data-testid="hook-video-frame"
-                              src={activeBlock.videoSrc}
-                              title={activeBlock.title}
-                              allow="autoplay; encrypted-media; picture-in-picture"
-                              allowFullScreen
-                              className="h-full w-full border-0"
-                            />
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3 text-xs font-bold">
-                          <span>{formatClock(watched)}</span>
-                          <div
-                            role="slider"
-                            tabIndex={0}
-                            aria-label="Seek"
-                            aria-valuemin={0}
-                            aria-valuemax={activeBlock.dur ?? 186}
-                            aria-valuenow={Math.round(watched)}
-                            onClick={(e) => {
-                              const dur = activeBlock.dur ?? 186;
-                              const rect =
-                                e.currentTarget.getBoundingClientRect();
-                              const ratio = rect.width
-                                ? (e.clientX - rect.left) / rect.width
-                                : 1;
-                              setWatched(
-                                Math.min(dur, Math.max(0, ratio * dur)),
-                              );
-                            }}
-                            className="h-2.5 flex-1 cursor-pointer rounded-full bg-black/20"
-                          >
-                            <div
-                              style={{
-                                width: `${Math.min(100, Math.round((watched / (activeBlock.dur ?? 186)) * 100))}%`,
-                                background: flipFace.ink,
-                              }}
-                              className="h-full rounded-full transition-all"
-                            />
-                          </div>
-                          <span>{formatClock(activeBlock.dur ?? 186)}</span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs font-semibold">
-                          <span>
-                            Watched{" "}
-                            {Math.round(
-                              (watched / (activeBlock.dur ?? 186)) * 100,
-                            )}
-                            %
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setWatched((v) => Math.max(0, v - 15))
-                            }
-                            className="rounded-full bg-black/15 px-3 py-1 font-bold"
-                          >
-                            ↺ 15s
-                          </button>
-                        </div>
-                      </>
-                    )}
-
-                    {(activeBlock.kind === "image.draw" ||
-                      activeBlock.kind === "image.art") && (
-                      <DrawPad
-                        prompt={activeBlock.instr}
-                        onStrokeChange={setStrokes}
-                      />
-                    )}
-
-                    {activeBlock.kind === "text.question" &&
-                      activeBlock.choices && (
-                        <div className="flex flex-col gap-2">
-                          {activeBlock.choices.map((c, idx) => {
-                            const selected = pickedChoice === c.id;
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                data-choice-id={c.id}
-                                onClick={() => {
-                                  setPickedChoice(c.id);
-                                  recordAttempt(c.text, c.ok !== false);
-                                }}
-                                style={{
-                                  background: selected
-                                    ? "rgba(255,255,255,0.88)"
-                                    : "rgba(255,255,255,0.52)",
-                                }}
-                                className="flex items-center gap-3 rounded-full px-4 py-3 text-left text-sm font-semibold transition-colors"
-                              >
-                                <span
-                                  style={{
-                                    background: selected
-                                      ? "rgba(0,0,0,0.85)"
-                                      : "rgba(0,0,0,0.16)",
-                                    color: selected ? "#fff" : "inherit",
-                                  }}
-                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black"
-                                >
-                                  {"ABCD"[idx]}
-                                </span>
-                                <span>{c.text}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                    {activeBlock.kind === "placeholder" && (
-                      <p className="m-0 text-sm font-medium">
-                        {activeBlock.instr}
-                      </p>
-                    )}
-
-                    {activeBlock.kind === "riddle" && (
-                      <div className="flex flex-col gap-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold uppercase tracking-wider opacity-75">
-                            Think & Guess
-                          </span>
-                          {clueCount < RIDDLE.clues.length && (
-                            <button
-                              type="button"
-                              onClick={() => setClueCount((c) => c + 1)}
-                              className="rounded-full bg-black/15 px-3 py-1 text-xs font-bold"
-                            >
-                              Need a clue?
-                            </button>
-                          )}
-                        </div>
-                        {RIDDLE.clues.slice(0, clueCount).map((clue) => (
-                          <p
-                            key={clue}
-                            className="m-0 rounded-xl bg-white/55 px-3 py-2 text-xs font-semibold"
-                          >
-                            Clue: {clue}
-                          </p>
-                        ))}
-                        <input
-                          type="text"
-                          aria-label="Your guess"
-                          data-testid="riddle-input"
-                          placeholder="Type your answer..."
-                          value={riddleGuess}
-                          onChange={(e) => {
-                            setRiddleGuess(e.target.value);
-                            setRiddleFeedback(null);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && riddleGuess.trim()) {
-                              const guess = riddleGuess.trim();
-                              const ok = isCorrectRiddle(guess, RIDDLE.answer);
-                              recordAttempt(guess, ok);
-                              setRiddleFeedback(
-                                ok
-                                  ? "Nice! Tap Lock in my guess to finish."
-                                  : "Not quite — try another guess or grab a clue.",
-                              );
-                            }
-                          }}
-                          className="w-full rounded-xl border-0 bg-white/75 px-3.5 py-2.5 text-sm font-semibold text-[#04243b] placeholder:text-[#04243b]/50"
-                        />
-                        {riddleFeedback && (
-                          <p className="m-0 text-xs font-semibold opacity-85">
-                            {riddleFeedback}
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                    {activeBlock.kind === "pbl.manipulative" && (
-                      <div className="flex flex-col gap-3">
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-2xl font-bold">
-                            {tens * 10 + ones}
-                          </span>
-                          <span className="text-[11px] font-black uppercase tracking-wider opacity-70">
-                            Target: 10
-                          </span>
-                        </div>
-                        <div className="flex min-h-[72px] flex-wrap items-end gap-1.5 rounded-xl bg-white/50 p-3">
-                          {Array.from({ length: tens }, (_, i) => (
-                            <button
-                              key={`ten-${i}`}
-                              type="button"
-                              aria-label="Remove a ten"
-                              onClick={() => setTens((t) => Math.max(0, t - 1))}
-                              className="h-14 w-4 rounded bg-[#3d6cff]"
-                            />
-                          ))}
-                          {Array.from({ length: ones }, (_, i) => (
-                            <button
-                              key={`one-${i}`}
-                              type="button"
-                              aria-label="Remove a one"
-                              onClick={() => setOnes((o) => Math.max(0, o - 1))}
-                              className="h-4 w-4 rounded bg-[#f5b400]"
-                            />
-                          ))}
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nextTens = Math.min(5, tens + 1);
-                              const nextTotal = nextTens * 10 + ones;
-                              setTens(nextTens);
-                              if (nextTotal >= 10) {
-                                recordAttempt(String(nextTotal), nextTotal === 10);
-                              }
-                            }}
-                            style={{
-                              background: flipFace.ink,
-                              color: flipFace.bg,
-                            }}
-                            className="flex-1 rounded-full py-2 text-xs font-bold"
-                          >
-                            + Ten rod
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nextOnes = Math.min(20, ones + 1);
-                              const nextTotal = tens * 10 + nextOnes;
-                              setOnes(nextOnes);
-                              if (nextTotal >= 10) {
-                                recordAttempt(String(nextTotal), nextTotal === 10);
-                              }
-                            }}
-                            className="flex-1 rounded-full bg-black/15 py-2 text-xs font-bold"
-                          >
-                            + One
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {activeBlock.kind === "text.read" &&
-                      activeBlock.passage && (
-                        <>
-                          <div
-                            ref={(el) => {
-                              if (!el || readDepth > 0) return;
-                              if (el.scrollHeight - el.clientHeight <= 0) {
-                                setReadDepth(1);
-                              }
-                            }}
-                            onScroll={(e) => {
-                              const el = e.currentTarget;
-                              const span = el.scrollHeight - el.clientHeight;
-                              setReadDepth(
-                                span <= 0 ? 1 : el.scrollTop / span,
-                              );
-                            }}
-                            style={{ fontFamily: "var(--font-serif-display)" }}
-                            className="max-h-44 overflow-auto rounded-xl bg-white/60 p-3 text-sm"
-                          >
-                            {activeBlock.passage.map((p) => (
-                              <p key={p} className="mb-2.5 last:mb-0">
-                                {p}
-                              </p>
-                            ))}
-                          </div>
-                          <span className="text-xs font-bold">
-                            {Math.round(readDepth * 100)}% read
-                          </span>
-                        </>
-                      )}
-
-                    {activeBlock.kind === "text.write" && (
-                      <>
-                        <textarea
-                          aria-label="Answer"
-                          rows={4}
-                          value={writeBody}
-                          onChange={(e) => setWriteBody(e.target.value)}
-                          placeholder="Explain in your own words..."
-                          style={{ fontFamily: "var(--font-serif-display)" }}
-                          className="w-full rounded-xl border-0 bg-white/70 p-3 text-sm"
-                        />
-                        <span className="text-xs font-bold">
-                          {wordCount(writeBody)} words · 15 to finish
-                        </span>
-                      </>
-                    )}
-
-                    {activeBlock.kind === "game.brain" && (
-                      <div className="flex flex-col gap-2">
-                        <span className="text-xs font-bold">
-                          {matchedPairs.length} of 3 pairs
-                        </span>
-                        <div className="grid grid-cols-3 gap-2">
-                          {BRAIN_PAIRS.flatMap((pair, pIdx) =>
-                            pair.map((label, sIdx) => {
-                              const key = `${pIdx}-${sIdx}`;
-                              const solved = matchedPairs.includes(pIdx);
-                              const picked = firstTile === key;
-                              return (
-                                <button
-                                  key={key}
-                                  type="button"
-                                  disabled={solved}
-                                  onClick={() => {
-                                    if (firstTile === null) {
-                                      setFirstTile(key);
-                                      return;
-                                    }
-                                    if (firstTile === key) {
-                                      setFirstTile(null);
-                                      return;
-                                    }
-                                    const prevPair = Number(
-                                      firstTile.split("-")[0],
-                                    );
-                                    if (prevPair === pIdx) {
-                                      setMatchedPairs((m) => [...m, pIdx]);
-                                      recordAttempt(null, true);
-                                    } else {
-                                      recordAttempt(null, false);
-                                    }
-                                    setFirstTile(null);
-                                  }}
-                                  className={`rounded-xl py-2.5 text-xs font-bold ${
-                                    solved
-                                      ? "bg-black/20 opacity-50"
-                                      : picked
-                                        ? "bg-white"
-                                        : "bg-white/65"
-                                  }`}
-                                >
-                                  {label}
-                                </button>
-                              );
-                            }),
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {activeBlock.kind === "pbl.social" && (
-                      <BreakTimer
-                        seconds={60}
-                        onReady={() => setTimerReady(true)}
-                      />
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    data-testid="block-complete-btn"
-                    disabled={!canComplete || saving}
-                    onClick={() => void handleComplete()}
-                    style={{
-                      background: flipFace.ink,
-                      color: flipFace.bg,
-                      opacity: canComplete && !saving ? 1 : 0.45,
-                    }}
-                    className="w-full rounded-full py-3.5 text-xs font-black uppercase tracking-wider disabled:cursor-not-allowed"
-                  >
-                    {saving ? "Saving..." : activeBlock.cta}
-                  </button>
-
-                  {burst && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 flex items-center justify-center gap-4 text-2xl"
-                    >
-                      <span
-                        style={{
-                          animation:
-                            "student-burst var(--dur-burst) var(--ease-pin) both",
-                        }}
-                      >
-                        ✦
-                      </span>
-                      <span
-                        style={{
-                          animation:
-                            "student-burst var(--dur-burst) var(--ease-pin) 80ms both",
-                        }}
-                      >
-                        ★
-                      </span>
-                      <span
-                        style={{
-                          animation:
-                            "student-burst var(--dur-burst) var(--ease-pin) 160ms both",
-                        }}
-                      >
-                        ✧
-                      </span>
-                      <span
-                        style={{
-                          animation:
-                            "student-burst var(--dur-burst) var(--ease-pin) 240ms both",
-                        }}
-                      >
-                        ●
-                      </span>
-                    </span>
-                  )}
-                </div>
+                <BlockActivityCard
+                  block={activeBlock}
+                  index={activeIndex}
+                  done={completedIds.includes(activeBlock.id)}
+                  flipBackface={true}
+                  onClose={closeFlip}
+                  onSubmit={handleFlipSubmit}
+                />
               </div>
             </div>
           </>
@@ -1371,10 +1043,9 @@ export function BlockFlip({
             if (flipTimerRef.current) window.clearTimeout(flipTimerRef.current);
             if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
             setStudent(picked);
-            setActiveTab("blocks");
+            setActiveTab((cur) => (cur === "inventory" ? "blocks" : cur));
             setFlip(null);
-            setBurst(false);
-            setUnlockToast(null);
+            setSwitchError(null);
             setSimToast(null);
             setSwitchModalOpen(false);
             if (typeof window !== "undefined") {

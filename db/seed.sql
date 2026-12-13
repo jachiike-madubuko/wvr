@@ -10,13 +10,13 @@ insert into public.classes (id, teacher_id, name, grade, nav_layout)
 values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '11111111-1111-4111-8111-111111111111', 'Room 204', 3, 'top')
 on conflict (id) do nothing;
 
-insert into public.students (id, class_id, first_name, sort_key) values
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd01', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Maya', 0),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd02', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Leo',  1),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd03', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Zoe',  2),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd04', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Noah', 3),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd05', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Ava',  4),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd06', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Kai',  5)
+insert into public.students (id, class_id, first_name, sort_key, top_interest_pack_ids, switch_credits) values
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd01', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Maya', 0, array['pack_fashion','pack_space','pack_cooking','pack_music','pack_video_games']::text[], 4),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd02', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Leo',  1, array['pack_video_games','pack_cooking','pack_space','pack_animals','pack_fashion']::text[], 7),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd03', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Zoe',  2, array['pack_video_games','pack_music','pack_space','pack_animals','pack_fashion']::text[], 10),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd04', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Noah', 3, array['pack_animals','pack_space','pack_music','pack_video_games','pack_cooking']::text[], 6),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd05', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Ava',  4, array['pack_fashion','pack_music','pack_animals','pack_cooking','pack_video_games']::text[], 4),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd06', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Kai',  5, array['pack_animals','pack_space','pack_cooking','pack_music','pack_fashion']::text[], 10)
 on conflict (id) do nothing;
 
 insert into public.group_memberships (student_id, class_id, pack_id, version) values
@@ -98,8 +98,8 @@ values (
 )
 on conflict (student_id, kind) do nothing;
 
-insert into public.student_collectibles (student_id, item_id, slot, equipped, milestone_id, recall_note) values
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd02', 'cooking_chef_toque', 'hat',     true, 'm1_first_block',    'Prepped the station by completing your first Launch & Hook block.'),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd03', 'games_pixel_shades', 'eyewear', true, 'm2_practice_block', 'Cleared two guided practice stages without losing focus.'),
-  ('dddddddd-dddd-4ddd-8ddd-dddddddddd04', 'music_note_sprite',  'pet',     true, 'm3_lesson_clear',   'Cleared the full lesson track to summon a floating Eighth-Note Sprite.')
-on conflict (student_id, item_id) do nothing;
+insert into public.student_collectibles (student_id, item_id, variant, slot, equipped, milestone_id, recall_note) values
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd02', 'helmet_01',     '',     'head', true, 'm1_first_block',    'Mastered 10s addition'),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd03', 'cape_social',   'gold', 'back', true, 'm2_practice_block', 'Matched landmarks to their countries'),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddd04', 'badge_science', '',     'body', true, 'm3_lesson_clear',   'Matched the planets to their names')
+on conflict (student_id, item_id, variant) do nothing;

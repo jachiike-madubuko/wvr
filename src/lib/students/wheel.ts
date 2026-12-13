@@ -19,14 +19,6 @@ export type WheelLoad =
   | { status: "ok"; wheel: WheelRecord | null }
   | { status: "error" };
 
-export const WHEEL_SHORT_LABELS: Record<WheelDimension, string> = {
-  "Emotional Reg": "Emo Reg",
-  Focus: "Focus",
-  Engagement: "Engagement",
-  "Task Completion": "Task Comp",
-  Social: "Social",
-};
-
 // Proposed defaults (OQ-7, OQ-2)
 export const WHEEL_ANCHORS: Record<WheelScore, string> = {
   1: "Rarely",

@@ -43,6 +43,16 @@ export function DemoControlDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const demoStudents = room.students.filter((s) => s.isDemo);
+  const [creditStudentId, setCreditStudentId] = useState<string>(
+    () =>
+      demoStudents.find((s) => (s.switchCredits ?? 4) < 10)?.id ??
+      demoStudents[0]?.id ??
+      "",
+  );
+  const selectedCreditStudent =
+    demoStudents.find((s) => s.id === creditStudentId) ?? demoStudents[0] ?? null;
+  const selectedCredits = selectedCreditStudent?.switchCredits ?? 4;
 
   const nebula = room.students.find((s) => s.firstName === "Nebula");
   const isOnboarding = room.demoProfile === "interactive_onboarding";
@@ -75,6 +85,44 @@ export function DemoControlDrawer({
       onRoomUpdated(json.room);
     } catch {
       setError("Network error while updating demo dataset.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setDemoCredits = async (nextCredits: number) => {
+    if (!selectedCreditStudent || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set_credits",
+          studentId: selectedCreditStudent.id,
+          credits: nextCredits,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        credits?: number;
+        error?: string;
+      };
+      if (!res.ok || typeof json.credits !== "number") {
+        setError(json.error ?? "Could not update demo credits.");
+        return;
+      }
+      onRoomUpdated({
+        ...room,
+        students: room.students.map((s) =>
+          s.id === selectedCreditStudent.id
+            ? { ...s, switchCredits: json.credits }
+            : s,
+        ),
+      });
+    } catch {
+      setError("Network error while updating demo credits.");
     } finally {
       setBusy(false);
     }
@@ -306,6 +354,50 @@ export function DemoControlDrawer({
                 <p className="mt-1 text-[11px] text-[#8892b0]">
                   Adjust adaptive credit thresholds live during stakeholder walkthroughs.
                 </p>
+              </div>
+            )}
+
+            {selectedCreditStudent && (
+              <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.03] p-4">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <label htmlFor="demo-credits-student">Demo Switch Credits</label>
+                  <span className="text-[#48e29a]">{selectedCredits}/10 cr</span>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <select
+                    id="demo-credits-student"
+                    data-testid="demo-credits-student"
+                    value={selectedCreditStudent.id}
+                    onChange={(e) => setCreditStudentId(e.target.value)}
+                    className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#090d17] px-2.5 py-1.5 text-xs text-white"
+                  >
+                    {demoStudents.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.firstName} ({s.switchCredits ?? 4}/10)
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    data-testid="drawer-add-credits"
+                    disabled={busy || selectedCredits >= 10}
+                    onClick={() =>
+                      void setDemoCredits(Math.min(10, selectedCredits + 2))
+                    }
+                    className="rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-45"
+                  >
+                    +2 cr
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="drawer-fill-credits"
+                    disabled={busy || selectedCredits >= 10}
+                    onClick={() => void setDemoCredits(10)}
+                    className="rounded-xl bg-[#48e29a] px-2.5 py-1.5 text-xs font-bold text-[#05070e] hover:opacity-90 disabled:opacity-45"
+                  >
+                    Set 10/10
+                  </button>
+                </div>
               </div>
             )}
 

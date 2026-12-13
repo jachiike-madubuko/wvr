@@ -1,6 +1,7 @@
 import type { StudentAlert } from "@/domain/alerts/rules";
 import type { PaceBand, PaceCalendarBlock, PacePin, PaceSession } from "@/domain/pace/pace";
 import type { EquippedLoadout } from "@/lib/collectibles/catalog";
+import type { PackId, SwitchRequest, SwitchTimelineEntry } from "@/lib/switch-requests/model";
 
 export type DemoProfile = "sales_walkthrough" | "interactive_onboarding";
 
@@ -25,6 +26,7 @@ export type RoomStudent = {
   id: string;
   firstName: string;
   packId: string;
+  topInterests: PackId[];
   version: number;
   paceBand: PaceBand;
   subjectBands: Record<string, PaceBand>;
@@ -32,6 +34,8 @@ export type RoomStudent = {
   currentLessonTitle: string | null;
   currentPathToken: string | null;
   equipped?: EquippedLoadout;
+  switchRequest?: SwitchRequest | null;
+  switchCredits?: number;
   isDemo?: boolean;
   interventionStatus?: InterventionStatus;
   alert?: StudentAlert | null;
@@ -56,6 +60,7 @@ export type RoomSnapshot = {
   students: RoomStudent[];
   blocks: RoomCalendarBlock[];
   sessions: PaceSession[];
+  switchTimeline?: SwitchTimelineEntry[];
 };
 
 export type MoveStudentPayload = {

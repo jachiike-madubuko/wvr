@@ -653,31 +653,71 @@ await check("group_membership_events cannot be updated or deleted by weavr_app",
 );
 
 // ---------------------------------------------------------------------------
-console.log("\n5b. Student Collectibles RLS & Capability RPCs\n");
+console.log("\n5b. Student Collectibles (5-Slot + Variants) RLS & Capability RPCs\n");
 // ---------------------------------------------------------------------------
 
-await check("student_collectibles enforces Teacher A/B RLS isolation and denies anon table access", async () => {
+await check("student_collectibles enforces 5-slot check, variants, one-equipped-per-slot, and RLS isolation", async () => {
   await asTeacher(db, TEACHER_A, async () => {
+    // Legacy 3-slot name rejected
+    await refuses(
+      db,
+      `insert into public.student_collectibles (student_id, item_id, variant, slot, equipped, milestone_id)
+       values ($1, 'helmet_01', '', 'hat', true, 'm1')`,
+      [STUDENT_A],
+      "violates check constraint",
+    );
+
+    // 3 Social Capes in 'back': Red equipped, Gold & Teal owned
     await db.query(
-      `insert into public.student_collectibles (student_id, item_id, slot, equipped, milestone_id, recall_note)
-       values ($1, 'space_helmet', 'hat', true, 'm1_first_block', 'First launch!')`,
+      `insert into public.student_collectibles (student_id, item_id, variant, slot, equipped, milestone_id, recall_note)
+       values
+         ($1, 'cape_social', 'red',  'back', true,  'm3', 'Put spaceflight events in order'),
+         ($1, 'cape_social', 'gold', 'back', false, 'm4', 'Matched landmarks to their countries'),
+         ($1, 'cape_social', 'teal', 'back', false, 'm5', 'Put a day of school in time order'),
+         ($1, 'boots_streak', '',    'feet', false, 'm6', 'Answered 3 in a row on the first try')`,
       [STUDENT_A],
     );
-    const rows = (await db.query("select item_id, equipped from public.student_collectibles where student_id = $1", [STUDENT_A])).rows;
-    if (rows.length !== 1 || rows[0].item_id !== "space_helmet" || rows[0].equipped !== true) {
-      throw new Error(`teacher A could not read own student collectible: ${JSON.stringify(rows)}`);
+
+    // Duplicate (student_id, item_id, variant) rejected
+    await refuses(
+      db,
+      `insert into public.student_collectibles (student_id, item_id, variant, slot, equipped, milestone_id)
+       values ($1, 'cape_social', 'gold', 'back', false, 'm4')`,
+      [STUDENT_A],
+      "duplicate key|unique constraint",
+    );
+
+    // Second equipped item in the same slot rejected
+    await refuses(
+      db,
+      `insert into public.student_collectibles (student_id, item_id, variant, slot, equipped, milestone_id)
+       values ($1, 'cape_social', 'navy', 'back', true, 'm5')`,
+      [STUDENT_A],
+      "student_collectibles_one_equipped_per_slot_idx|duplicate key",
+    );
+
+    const rows = (
+      await db.query(
+        "select item_id, variant, equipped from public.student_collectibles where student_id = $1 order by item_id, variant",
+        [STUDENT_A],
+      )
+    ).rows;
+    if (rows.length !== 4) {
+      throw new Error(`expected 4 collectibles for STUDENT_A, got ${JSON.stringify(rows)}`);
     }
   });
 
   await asTeacher(db, TEACHER_B, async () => {
-    const rows = (await db.query("select count(*)::int as n from public.student_collectibles where student_id = $1", [STUDENT_A])).rows[0].n;
+    const rows = (
+      await db.query("select count(*)::int as n from public.student_collectibles where student_id = $1", [STUDENT_A])
+    ).rows[0].n;
     if (rows !== 0) {
       throw new Error(`teacher B saw ${rows} student_collectibles rows belonging to teacher A`);
     }
     await refuses(
       db,
-      `insert into public.student_collectibles (student_id, item_id, slot, equipped, milestone_id)
-       values ($1, 'space_visor', 'eyewear', false, 'm2_practice_block')`,
+      `insert into public.student_collectibles (student_id, item_id, variant, slot, equipped, milestone_id)
+       values ($1, 'helmet_01', '', 'head', true, 'm1')`,
       [STUDENT_A],
       "row-level security",
     );
@@ -690,17 +730,24 @@ await check("student_collectibles enforces Teacher A/B RLS isolation and denies 
     }
     await refuses(
       db,
-      `insert into public.student_collectibles (student_id, item_id, slot, equipped, milestone_id)
-       values ($1, 'space_visor', 'eyewear', false, 'm2_practice_block')`,
+      `insert into public.student_collectibles (student_id, item_id, variant, slot, equipped, milestone_id)
+       values ($1, 'helmet_01', '', 'head', true, 'm1')`,
       [STUDENT_A],
       "row-level security",
     );
   });
 });
 
-await check("anon collectible RPCs support get/unlock/equip/swap/unequip and reject invalid/cross-class/locked", async () => {
+await check("anon get_student_collectibles returns variants, rejects invalid/expired hashes, and save_student_collectible is removed", async () => {
   const hash = (await db.query("select encode(digest('tok-live', 'sha256'), 'hex') as h")).rows[0].h;
   const expiredHash = (await db.query("select encode(digest('tok-expired', 'sha256'), 'hex') as h")).rows[0].h;
+
+  const oldFn = (
+    await db.query("select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'save_student_collectible'")
+  ).rows;
+  if (oldFn.length !== 0) {
+    throw new Error("save_student_collectible should have been dropped in migration 010");
+  }
 
   await asAnonApp(db, async () => {
     const invalidGet = (await db.query("select public.get_student_collectibles('bad-hash', null) as r")).rows[0].r;
@@ -709,77 +756,283 @@ await check("anon collectible RPCs support get/unlock/equip/swap/unequip and rej
       throw new Error(`invalid/expired get_student_collectibles must return null, got ${JSON.stringify({ invalidGet, expiredGet })}`);
     }
 
-    const expiredSave = (
-      await db.query("select public.save_student_collectible($1, $2, 'unlock', 'space_cape_hat', 'hat', 'm4_pace_150', 'Note') as r", [
-        expiredHash,
-        STUDENT_A,
-      ])
-    ).rows[0].r;
-    if (expiredSave !== null) {
-      throw new Error(`expired save_student_collectible must return null, got ${JSON.stringify(expiredSave)}`);
+    const one = (await db.query("select public.get_student_collectibles($1, $2) as r", [hash, STUDENT_A])).rows[0].r;
+    const redCape = one?.items?.find((i) => i.itemId === "cape_social" && i.variant === "red");
+    const goldCape = one?.items?.find((i) => i.itemId === "cape_social" && i.variant === "gold");
+    if (!redCape || redCape.equipped !== true || !goldCape || goldCape.equipped !== false) {
+      throw new Error(`unexpected variant items from get_student_collectibles: ${JSON.stringify(one)}`);
     }
-
-    const allBefore = (await db.query("select public.get_student_collectibles($1, null) as r", [hash])).rows[0].r;
-    if (!allBefore?.[STUDENT_A] || allBefore[STUDENT_A].items?.length !== 1) {
-      throw new Error(`unexpected class collectibles map: ${JSON.stringify(allBefore)}`);
+    if (!Array.isArray(one?.topInterests) || one.topInterests.length !== 5) {
+      throw new Error(`expected 5 topInterests from get_student_collectibles, got ${JSON.stringify(one?.topInterests)}`);
     }
-
-    const oneBefore = (await db.query("select public.get_student_collectibles($1, $2) as r", [hash, STUDENT_A])).rows[0].r;
-    if (oneBefore?.items?.[0]?.itemId !== "space_helmet" || oneBefore?.items?.[0]?.equipped !== true) {
-      throw new Error(`unexpected single-student collectibles: ${JSON.stringify(oneBefore)}`);
+    if (one?.credits !== 4) {
+      throw new Error(`expected default credits=4 from get_student_collectibles, got ${JSON.stringify(one?.credits)}`);
     }
+  });
+});
 
-    // Unlock a second hat (equipped=false)
-    const afterUnlock = (
-      await db.query(
-        "select public.save_student_collectible($1, $2, 'unlock', 'space_crown', 'hat', 'm4_pace_150', 'Reached 150 credits') as r",
-        [hash, STUDENT_A],
-      )
-    ).rows[0].r;
-    const crown = afterUnlock.find((i) => i.itemId === "space_crown");
-    if (!crown || crown.equipped !== false) {
-      throw new Error(`expected unlocked space_crown with equipped=false, got ${JSON.stringify(afterUnlock)}`);
+// ---------------------------------------------------------------------------
+console.log("\n5c. Interest-Switch Requests RLS, Top-5 & Capability RPCs\n");
+// ---------------------------------------------------------------------------
+
+await check("student_group_switch_requests enforces RLS, one-open-per-student, Top-5 validation, and delayed apply", async () => {
+  const hash = (await db.query("select encode(digest('tok-live', 'sha256'), 'hex') as h")).rows[0].h;
+  const expiredHash = (await db.query("select encode(digest('tok-expired', 'sha256'), 'hex') as h")).rows[0].h;
+
+  const adjFn = (
+    await db.query("select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'is_adjacent_pack'")
+  ).rows;
+  if (adjFn.length !== 0) {
+    throw new Error("is_adjacent_pack should have been dropped in migration 011");
+  }
+
+  // Ensure STUDENT_A is currently in pack_space and top_interest_pack_ids constraint rejects invalid lists
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query("select public.move_student_group($1, 'pack_space', 2)", [STUDENT_A]);
+    for (const badList of [
+      ["pack_space", "pack_animals", "pack_cooking", "pack_video_games"],
+      ["pack_space", "pack_animals", "pack_cooking", "pack_video_games", "pack_music", "pack_fashion"],
+      ["pack_space", "pack_space", "pack_cooking", "pack_video_games", "pack_music"],
+      ["pack_space", "pack_animals", "pack_cooking", "pack_video_games", "pack_unknown"],
+    ]) {
+      await refuses(
+        db,
+        "update public.students set top_interest_pack_ids = $2 where id = $1",
+        [STUDENT_A, badList],
+        "students_top_interest_pack_ids_check",
+      );
     }
+  });
 
-    // Equip space_crown -> swaps off space_helmet in same slot
-    const afterEquip = (
-      await db.query("select public.save_student_collectible($1, $2, 'equip', 'space_crown', 'hat') as r", [
-        hash,
-        STUDENT_A,
-      ])
-    ).rows[0].r;
-    const helmetAfterSwap = afterEquip.find((i) => i.itemId === "space_helmet");
-    const crownAfterSwap = afterEquip.find((i) => i.itemId === "space_crown");
-    if (helmetAfterSwap?.equipped !== false || crownAfterSwap?.equipped !== true) {
-      throw new Error(`expected slot swap on equip, got ${JSON.stringify(afterEquip)}`);
-    }
+  await asAnonApp(db, async () => {
+    const directRows = (await db.query("select count(*)::int as n from public.student_group_switch_requests")).rows[0].n;
+    if (directRows !== 0) throw new Error(`anon saw ${directRows} switch request rows`);
 
-    // Unequip space_crown
-    const afterUnequip = (
-      await db.query("select public.save_student_collectible($1, $2, 'unequip', 'space_crown', 'hat') as r", [
-        hash,
-        STUDENT_A,
-      ])
-    ).rows[0].r;
-    if (afterUnequip.some((i) => i.equipped)) {
-      throw new Error(`expected no equipped hats after unequip, got ${JSON.stringify(afterUnequip)}`);
-    }
-
-    // Equipping a locked item is refused
     await refuses(
       db,
-      "select public.save_student_collectible($1, $2, 'equip', 'never_unlocked_pet', 'pet')",
-      [hash, STUDENT_A],
-      "collectible not unlocked",
+      `insert into public.student_group_switch_requests (student_id, class_id, from_pack_id, to_pack_id)
+       values ($1, $2, 'pack_space', 'pack_animals')`,
+      [STUDENT_A, CLASS_A],
+      "row-level security",
     );
 
-    // Cross-class student is refused
+    const invalidGet = (await db.query("select public.get_student_switch_requests('bad-hash') as r")).rows[0].r;
+    const expiredGet = (await db.query("select public.get_student_switch_requests($1) as r", [expiredHash])).rows[0].r;
+    if (invalidGet !== null || expiredGet !== null) {
+      throw new Error("invalid/expired get_student_switch_requests must return null");
+    }
+
+    const expiredSub = (
+      await db.query("select public.submit_student_switch_request($1, $2, 'pack_animals') as r", [expiredHash, STUDENT_A])
+    ).rows[0].r;
+    if (expiredSub !== null) throw new Error("expired submit_student_switch_request must return null");
+
     await refuses(
       db,
-      "select public.save_student_collectible($1, $2, 'unlock', 'space_helmet', 'hat', 'm1_first_block', '')",
+      "select public.submit_student_switch_request($1, $2, 'pack_animals')",
       [hash, STUDENT_B],
       "student not on this class",
     );
+
+    await refuses(
+      db,
+      "select public.submit_student_switch_request($1, $2, 'pack_animals')",
+      [hash, STUDENT_A],
+      "credits below target",
+    );
+  });
+
+  // Teacher unlocks STUDENT_A credits to 10
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query("update public.students set switch_credits = 10 where id = $1", [STUDENT_A]);
+  });
+
+  await asAnonApp(db, async () => {
+    await refuses(
+      db,
+      "select public.submit_student_switch_request($1, $2, 'pack_fashion')",
+      [hash, STUDENT_A],
+      "not in top five",
+    );
+
+    await refuses(
+      db,
+      "select public.submit_student_switch_request($1, $2, 'pack_space')",
+      [hash, STUDENT_A],
+      "already in destination pack",
+    );
+
+    const created = (
+      await db.query("select public.submit_student_switch_request($1, $2, 'pack_animals') as r", [hash, STUDENT_A])
+    ).rows[0].r;
+    if (!created || created.status !== "pending" || created.toPackId !== "pack_animals") {
+      throw new Error(`unexpected created switch request: ${JSON.stringify(created)}`);
+    }
+
+    // Second open request while pending is refused
+    await refusesCode(
+      db,
+      "select public.submit_student_switch_request($1, $2, 'pack_animals')",
+      [hash, STUDENT_A],
+      "23505",
+    );
+  });
+
+  // Teacher B cannot see or mutate Teacher A's switch requests
+  await asTeacher(db, TEACHER_B, async () => {
+    const n = (await db.query("select count(*)::int as n from public.student_group_switch_requests")).rows[0].n;
+    if (n !== 0) throw new Error(`teacher B saw ${n} switch request rows`);
+  });
+
+  // Teacher A approves -> scheduled_for = 'next_session', group_memberships stays pack_space, second ask still refused
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query(
+      `update public.student_group_switch_requests
+          set status = 'approved', scheduled_for = 'next_session', decided_by_teacher_id = $2, decided_at = now()
+        where student_id = $1 and status = 'pending'`,
+      [STUDENT_A, TEACHER_A],
+    );
+    const packNow = (
+      await db.query("select pack_id from public.group_memberships where student_id = $1", [STUDENT_A])
+    ).rows[0].pack_id;
+    if (packNow !== "pack_space") {
+      throw new Error(`approve must not move student immediately, got ${packNow}`);
+    }
+  });
+
+  await asAnonApp(db, async () => {
+    await refusesCode(
+      db,
+      "select public.submit_student_switch_request($1, $2, 'pack_animals')",
+      [hash, STUDENT_A],
+      "23505",
+    );
+  });
+
+  // Mark applied and test deny -> immediate re-request allowed
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query(
+      `update public.student_group_switch_requests set status = 'applied', scheduled_for = null, applied_at = now()
+        where student_id = $1 and status = 'approved'`,
+      [STUDENT_A],
+    );
+  });
+
+  await asAnonApp(db, async () => {
+    await db.query("select public.submit_student_switch_request($1, $2, 'pack_animals')", [hash, STUDENT_A]);
+  });
+
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query(
+      `update public.student_group_switch_requests set status = 'denied', scheduled_for = null, decided_by_teacher_id = $2, decided_at = now()
+        where student_id = $1 and status = 'pending'`,
+      [STUDENT_A, TEACHER_A],
+    );
+  });
+
+  await asAnonApp(db, async () => {
+    const afterDenyReq = (
+      await db.query("select public.submit_student_switch_request($1, $2, 'pack_animals') as r", [hash, STUDENT_A])
+    ).rows[0].r;
+    if (afterDenyReq?.status !== "pending") {
+      throw new Error(`expected re-request after deny to succeed, got ${JSON.stringify(afterDenyReq)}`);
+    }
+  });
+});
+
+await check("teacher_force enforces null destination until boundary pick, blocks overlap, and submit_forced_switch_pick moves student", async () => {
+  const hash = (await db.query("select encode(digest('tok-live', 'sha256'), 'hex') as h")).rows[0].h;
+
+  await asTeacher(db, TEACHER_A, async () => {
+    // Clear STUDENT_A open pending request from previous test
+    await db.query("update public.student_group_switch_requests set status = 'denied', decided_at = now() where student_id = $1 and status = 'pending'", [STUDENT_A]);
+
+    // Invalid force with non-null to_pack_id while scheduled is rejected
+    await refuses(
+      db,
+      `insert into public.student_group_switch_requests (student_id, class_id, kind, from_pack_id, to_pack_id, status, scheduled_for)
+       values ($1, $2, 'teacher_force', 'pack_space', 'pack_animals', 'scheduled', 'next_boundary')`,
+      [STUDENT_A, CLASS_A],
+      "student_group_switch_requests_dest_check",
+    );
+
+    await db.query(
+      `insert into public.student_group_switch_requests (student_id, class_id, kind, from_pack_id, to_pack_id, status, scheduled_for, decided_by_teacher_id, decided_at)
+       values ($1, $2, 'teacher_force', 'pack_space', null, 'scheduled', 'next_boundary', $3, now())`,
+      [STUDENT_A, CLASS_A, TEACHER_A],
+    );
+
+    // Second open force/request is blocked
+    await refusesCode(
+      db,
+      `insert into public.student_group_switch_requests (student_id, class_id, kind, from_pack_id, to_pack_id, status, scheduled_for)
+       values ($1, $2, 'teacher_force', 'pack_space', null, 'scheduled', 'next_boundary')`,
+      [STUDENT_A, CLASS_A],
+      "23505",
+    );
+  });
+
+  // Before boundary: submit_forced_switch_pick is rejected
+  await asAnonApp(db, async () => {
+    await refuses(
+      db,
+      "select public.submit_forced_switch_pick($1, $2, 'pack_music')",
+      [hash, STUDENT_A],
+      "no force awaiting pick",
+    );
+  });
+
+  // Boundary advances scheduled -> awaiting_pick (pack still pack_space)
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query(
+      `update public.student_group_switch_requests set status = 'awaiting_pick'
+        where student_id = $1 and kind = 'teacher_force' and status = 'scheduled'`,
+      [STUDENT_A],
+    );
+  });
+
+  await asAnonApp(db, async () => {
+    await refuses(
+      db,
+      "select public.submit_forced_switch_pick($1, $2, 'pack_music')",
+      [hash, STUDENT_B],
+      "student not on this class",
+    );
+    await refuses(
+      db,
+      "select public.submit_forced_switch_pick($1, $2, 'pack_space')",
+      [hash, STUDENT_A],
+      "already in destination pack",
+    );
+    await refuses(
+      db,
+      "select public.submit_forced_switch_pick($1, $2, 'pack_fashion')",
+      [hash, STUDENT_A],
+      "not in top five",
+    );
+
+    const picked = (
+      await db.query("select public.submit_forced_switch_pick($1, $2, 'pack_music') as r", [hash, STUDENT_A])
+    ).rows[0].r;
+    if (!picked || picked.status !== "applied" || picked.toPackId !== "pack_music" || !picked.appliedAt) {
+      throw new Error(`unexpected submit_forced_switch_pick result: ${JSON.stringify(picked)}`);
+    }
+  });
+
+  // Membership moved to pack_music and credits carried over (still 10)
+  await asTeacher(db, TEACHER_A, async () => {
+    const row = (
+      await db.query(
+        `select m.pack_id, s.switch_credits
+           from public.group_memberships m
+           join public.students s on s.id = m.student_id
+          where m.student_id = $1`,
+        [STUDENT_A],
+      )
+    ).rows[0];
+    if (row?.pack_id !== "pack_music" || row?.switch_credits !== 10) {
+      throw new Error(`unexpected post-pick state: ${JSON.stringify(row)}`);
+    }
   });
 });
 
@@ -793,7 +1046,9 @@ const RPC_ALLOWLIST = new Set([
   "save_student_path_progress",
   "save_student_path_session",
   "get_student_collectibles",
-  "save_student_collectible",
+  "get_student_switch_requests",
+  "submit_student_switch_request",
+  "submit_forced_switch_pick",
 ]);
 
 await check("no unlisted security definer function is executable by weavr_app", async () => {
