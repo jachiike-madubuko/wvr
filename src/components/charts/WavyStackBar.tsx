@@ -40,6 +40,14 @@ function interpolateY(points: WavePoint[], x: number): number {
   return points[idx]!.y;
 }
 
+const makeArea = area<BandDatum>()
+  .x((d) => d.x)
+  .y0((d) => d.y0)
+  .y1((d) => d.y1)
+  .curve(curveCatmullRom);
+
+const FRAME_MS = 50; // ponytail: 20fps wave throttle; raise if faster animationSpeed added
+
 export function WavyStackBar({
   segments,
   width = 160,
@@ -56,7 +64,6 @@ export function WavyStackBar({
   const clipId = `wavy-stack-clip-${instanceId}`;
   const [reducedMotion, setReducedMotion] = useState(false);
   const [phase, setPhase] = useState(0);
-  const frameRef = useRef<number | undefined>(undefined);
   const lastTimeRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -65,36 +72,68 @@ export function WavyStackBar({
     setReducedMotion(mq.matches);
     const onChange = () => setReducedMotion(mq.matches);
     mq.addEventListener("change", onChange);
-    const makeArea = area<BandDatum>()
-    .x((d) => d.x)
-    .y0((d) => d.y0)
-    .y1((d) => d.y1)
-    .curve(curveCatmullRom);
-
-  return () => mq.removeEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
   }, []);
 
   const shouldAnimate = animated && !reducedMotion;
 
   useEffect(() => {
-    if (!shouldAnimate) return;
+    if (!shouldAnimate) {
+      lastTimeRef.current = undefined;
+      return;
+    }
+
+    let cancelled = false;
+    let raf = 0;
+    let timer = 0;
+
+    const stop = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = 0;
+      }
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      lastTimeRef.current = undefined;
+    };
+
     const tick = (now: number) => {
-      if (lastTimeRef.current === undefined) lastTimeRef.current = now;
-      const dt = (now - lastTimeRef.current) / 1000;
+      raf = 0;
+      if (cancelled || document.hidden) {
+        lastTimeRef.current = undefined;
+        return;
+      }
+      const prev = lastTimeRef.current;
+      const dt = prev !== undefined ? Math.min(0.1, (now - prev) / 1000) : FRAME_MS / 1000;
       lastTimeRef.current = now;
       setPhase((p) => p + dt * animationSpeed);
-      frameRef.current = requestAnimationFrame(tick);
+      timer = window.setTimeout(() => {
+        timer = 0;
+        if (!cancelled && !document.hidden) {
+          raf = requestAnimationFrame(tick);
+        }
+      }, FRAME_MS);
     };
-    frameRef.current = requestAnimationFrame(tick);
-    const makeArea = area<BandDatum>()
-    .x((d) => d.x)
-    .y0((d) => d.y0)
-    .y1((d) => d.y1)
-    .curve(curveCatmullRom);
 
-  return () => {
-      if (frameRef.current !== undefined) cancelAnimationFrame(frameRef.current);
-      lastTimeRef.current = undefined;
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else if (!raf && !timer) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    if (!document.hidden) {
+      raf = requestAnimationFrame(tick);
+    }
+
+    return () => {
+      cancelled = true;
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [shouldAnimate, animationSpeed]);
 
@@ -129,12 +168,6 @@ export function WavyStackBar({
       return { segment, data };
     },
   );
-
-  const makeArea = area<BandDatum>()
-    .x((d) => d.x)
-    .y0((d) => d.y0)
-    .y1((d) => d.y1)
-    .curve(curveCatmullRom);
 
   return (
     <div
@@ -182,13 +215,7 @@ export function WavyStackBar({
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
           {normalized.map((segment, i) => {
             const top = ((cumulative[i] ?? 0) + (cumulative[i + 1] ?? 0)) / 2;
-            const makeArea = area<BandDatum>()
-    .x((d) => d.x)
-    .y0((d) => d.y0)
-    .y1((d) => d.y1)
-    .curve(curveCatmullRom);
-
-  return (
+            return (
               <span
                 key={segment.id}
                 className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-[11px] font-semibold text-white/95 drop-shadow"

@@ -350,6 +350,7 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
               blocks={room.blocks}
               sessions={room.sessions}
               creditMultiplier={creditMultiplier}
+              active={face === "calendar"}
             />
           </div>
         </div>

@@ -21,11 +21,13 @@ export function CalendarGrid({
   blocks,
   sessions,
   creditMultiplier = 1,
+  active = true,
 }: {
   students: RoomStudent[];
   blocks: RoomCalendarBlock[];
   sessions: PaceSession[];
   creditMultiplier?: number;
+  active?: boolean;
 }) {
   const today = isoDate(new Date());
   const defaultAnchor =
@@ -206,7 +208,7 @@ export function CalendarGrid({
                       <WavyStackBar
                         instanceId={`cal-${iso}`}
                         height={rangeView === "month" ? 72 : 110}
-                        animated={rangeView === "week"}
+                        animated={active && rangeView === "week"}
                         showLabels={rangeView === "week"}
                         segments={[
                           { id: "ahead", value: pct.ahead, color: "#48e29a", label: "Ahead" },

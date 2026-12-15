@@ -148,6 +148,7 @@ export default function GalaxyBackground({
       antialias: false,
       depth: false,
       stencil: false,
+      powerPreference: "low-power",
       failIfMajorPerformanceCaveat: true,
     });
     if (!container || !canvas || !gl) return undefined;
@@ -180,9 +181,23 @@ export default function GalaxyBackground({
 
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const state = { time: 0, gloss: 0, depth: 0, angle: 0 };
+    const FRAME_MS = 42; // ponytail: ~24fps star drift; lower if faster motion is added
     let raf = 0;
+    let timer = 0;
     let last = 0;
     let visible = true;
+
+    const stopLoop = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = 0;
+      }
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      last = 0;
+    };
 
     const render = () => {
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -198,8 +213,13 @@ export default function GalaxyBackground({
 
     const frame = (now: number) => {
       raf = 0;
-      if (!visible || document.hidden) return;
-      const dt = last ? Math.min(0.05, Math.max(0.0005, (now - last) / 1000)) : 1 / 60;
+      if (!visible || document.hidden) {
+        last = 0;
+        return;
+      }
+      const dt = last
+        ? Math.min(0.1, Math.max(0.0005, (now - last) / 1000))
+        : FRAME_MS / 1000;
       last = now;
       const motion = pausedRef.current || reduce ? 0 : 1;
       if (motion > 0) {
@@ -209,25 +229,44 @@ export default function GalaxyBackground({
         state.angle += dt * 0.02;
       }
       render();
-      if (motion > 0) raf = requestAnimationFrame(frame);
-      else last = 0;
+      if (motion > 0) {
+        timer = window.setTimeout(() => {
+          timer = 0;
+          if (visible && !document.hidden && !pausedRef.current && !reduce) {
+            raf = requestAnimationFrame(frame);
+          }
+        }, FRAME_MS);
+      } else {
+        last = 0;
+      }
     };
 
     const wake = () => {
-      if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+      if (!raf && !timer && visible && !document.hidden) {
+        raf = requestAnimationFrame(frame);
+      }
     };
 
     const resize = () => {
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.round(Math.max(1, container.clientWidth) * ratio));
-      canvas.height = Math.max(1, Math.round(Math.max(1, container.clientHeight) * ratio));
+      // ponytail: cap DPR at 0.75 (soft star glow tolerates upscale; raise to 1 if crispness needed on 4K)
+      const ratio = Math.min(window.devicePixelRatio || 1, 0.75);
+      const w = Math.max(1, Math.round(Math.max(1, container.clientWidth) * ratio));
+      const h = Math.max(1, Math.round(Math.max(1, container.clientHeight) * ratio));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
       render();
       wake();
     };
 
     const onVisibility = () => {
-      last = 0;
-      wake();
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        last = 0;
+        wake();
+      }
     };
 
     const resizeObserver = new ResizeObserver(resize);
@@ -237,6 +276,8 @@ export default function GalaxyBackground({
       if (visible) {
         last = 0;
         wake();
+      } else {
+        stopLoop();
       }
     });
     intersection.observe(container);
@@ -244,12 +285,17 @@ export default function GalaxyBackground({
     resize();
 
     wakeRef.current = () => {
-      if (!raf) render();
+      if (pausedRef.current) {
+        stopLoop();
+        render();
+        return;
+      }
+      last = 0;
       wake();
     };
 
     return () => {
-      cancelAnimationFrame(raf);
+      stopLoop();
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();
