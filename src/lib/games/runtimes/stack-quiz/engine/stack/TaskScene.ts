@@ -12,9 +12,11 @@ import { toPlayTask, vocabFor } from '../layers/play';
 import type { Block, HeroView, PlayTask, Task, Ticking } from '../layers/types';
 import { CollectBuild } from '../mechanics/collectBuild';
 import { CompareRows } from '../mechanics/compareRows';
+import { CraneMove } from '../mechanics/craneMove';
 import { GuessVerify, type RoundResult } from '../mechanics/guessVerify';
 import type { ProgressEvent } from '../progress/events';
 import { isUnlocked, loadProgress, saveProgress } from '../progress/store';
+import { BlockMapScene } from './BlockMapScene';
 import { exposeDebug } from './debug';
 import { StackDoneScene } from './StackDoneScene';
 import { StackTitleScene } from './StackTitleScene';
@@ -36,6 +38,13 @@ function blockTasks(block: Block): Task[] {
     if (out.some((o) => o.story === t.story)) continue;
     out.push(t);
   }
+  if (block.id === 'b3-missing') {
+    const fillIdx = out.findIndex((t) => t.act === 'fill');
+    if (fillIdx > 0) {
+      const [firstFill] = out.splice(fillIdx, 1);
+      out.unshift(firstFill);
+    }
+  }
   return out;
 }
 
@@ -43,6 +52,7 @@ export class TaskScene extends Scene {
   private backdrop!: Container & Ticking;
   private cb!: CollectBuild;
   private cr!: CompareRows;
+  private cm!: CraneMove;
   private gv!: GuessVerify;
   private prompt!: PromptBar;
   private bubble!: SpeechBubble;
@@ -64,18 +74,22 @@ export class TaskScene extends Scene {
     this.cb = new CollectBuild(w, g, {
       onPoke: () => {
         this.bubble.show(w.copy.poke ?? 'Hands go right through. Try light instead!');
-        void this.hero().think();
+        void this.hero()?.think();
       },
     });
     this.cr = new CompareRows(w, g);
+    this.cm = new CraneMove(w, g);
     this.gv = new GuessVerify(g, this.cb, {
       onPhase: (p) => {
         // A hint stays up while the player fixes the delivery; it goes when the next Confirm starts.
-        if (p !== 'act') this.bubble.hide();
+        if (p !== 'act') {
+          this.bubble.hide();
+          this.cm.clearKeys();
+        }
       },
       onHint: (text) => {
         this.bubble.show(text);
-        void this.hero().think();
+        void this.hero()?.think();
         say(text);
       },
       onCorrect: (r) => this.correct(r),
@@ -107,7 +121,13 @@ export class TaskScene extends Scene {
     const home = iconButton('⌂', () => go(new StackTitleScene()), 38);
     home.position.set(60, 62);
     home.accessibleTitle = 'Home';
-    this.addChild(this.backdrop, this.cb, this.cr, this.siteName, this.gv, this.prompt, this.bubble, this.dots, home);
+    this.addChild(this.backdrop, this.cb, this.cr, this.cm, this.siteName, this.gv, this.prompt, this.bubble, this.dots, home);
+    if (stack.standard) {
+      const mapBtn = iconButton('⊞', () => go(new BlockMapScene()), 38);
+      mapBtn.position.set(148, 62);
+      mapBtn.accessibleTitle = 'Missions';
+      this.addChild(mapBtn);
+    }
     this.load();
 
     exposeDebug('task', this, {
@@ -119,11 +139,12 @@ export class TaskScene extends Scene {
         total: this.tasks.length,
         task: { ...this.task(), diagnose: undefined, observe: undefined, diagnoseGuess: undefined },
         mechanic: this.task().mechanic ?? 'collect-build',
-        depot: this.cb.depotCount,
-        site: this.cb.siteCount,
-        moved: this.cb.movedCount,
+        depot: this.cm.visible ? this.cm.depotCount : this.cb.depotCount,
+        site: this.cm.visible ? this.cm.siteCount : this.cb.siteCount,
+        moved: this.cm.visible ? this.cm.movedCount : this.cb.movedCount,
         extra: this.cr.count('extra'),
         paired: this.cr.paired,
+        crane: this.cm.visible ? { ...this.cm.cranePos, carrying: this.cm.isCarrying } : undefined,
         bubble: this.bubble.message,
         chip: this.gv.message,
         blockId: this.blockId(),
@@ -131,8 +152,8 @@ export class TaskScene extends Scene {
       press: (n: Parameters<GuessVerify['press']>[0]) => this.gv.press(n),
       setDial: (v: number) => this.gv.dial.set(v),
       choose: (i: number) => this.gv.choose(i),
-      sendOne: (kind?: 'unit' | 'bundle') => this.cb.sendOne(kind),
-      takeOne: (kind?: 'unit' | 'bundle') => this.cb.takeOne(kind),
+      sendOne: (kind?: 'unit' | 'bundle') => (this.cm.visible ? this.cm.sendOne(kind) : this.cb.sendOne(kind)),
+      takeOne: (kind?: 'unit' | 'bundle') => (this.cm.visible ? this.cm.takeOne(kind) : this.cb.takeOne(kind)),
       wispPoints: () => this.cb.wispPoints(),
       pairOne: () => this.cr.pairOne(),
       unpairOne: () => this.cr.unpairOne(),
@@ -152,7 +173,8 @@ export class TaskScene extends Scene {
     return this.block?.id ?? 'calibration';
   }
 
-  private hero(): HeroView {
+  private hero(): HeroView | null {
+    if (this.task().mechanic === 'crane-move') return null;
     return this.task().mechanic === 'compare-rows' ? this.cr.hero : this.cb.hero;
   }
 
@@ -167,12 +189,20 @@ export class TaskScene extends Scene {
   private load(): void {
     const t = this.task();
     const compare = t.mechanic === 'compare-rows';
-    this.cb.visible = !compare;
+    const crane = t.mechanic === 'crane-move';
+    this.cb.visible = !compare && !crane;
     this.cr.visible = compare;
+    this.cm.visible = crane;
     this.siteName.visible = !compare;
     if (compare) {
       this.cr.setup(t.compare!, stack.world.sites.find((s) => s.id === t.siteId)?.itemKind ?? 'unit');
       this.gv.setAct(this.cr);
+    } else if (crane) {
+      const spec = stack.world.sites.find((s) => s.id === t.siteId) ?? stack.world.sites[0];
+      this.siteName.text = spec.name;
+      const big = typeof t.siteStart !== 'number' || typeof t.depot !== 'number';
+      this.cm.setup(spec, t.depot, t.siteStart, { showMoved: t.proof === 'moved', mixed: big });
+      this.gv.setAct(this.cm);
     } else {
       const spec = stack.world.sites.find((s) => s.id === t.siteId) ?? stack.world.sites[0];
       this.siteName.text = spec.name;
@@ -207,7 +237,7 @@ export class TaskScene extends Scene {
     // Science tasks end on the idea (what happened and why), held long enough to read.
     this.bubble.show(r.note || stack.world.copy.celebrate[this.index % stack.world.copy.celebrate.length]);
     if (r.note) say(r.note);
-    await this.hero().celebrate();
+    await (this.hero()?.celebrate() ?? wait(this, 350));
     // Time to read the idea: about a third of a second a word, between 3 and 8 seconds.
     await wait(this, r.note ? Math.min(8000, Math.max(3000, 1200 + r.note.split(/\s+/).length * 330)) : 600);
     if (this.destroyed) return;
@@ -236,7 +266,9 @@ export class TaskScene extends Scene {
   onKey(key: string): boolean {
     if (this.gv.key(key)) return true;
     if (this.gv.phase !== 'act') return false;
-    const compare = this.task().mechanic === 'compare-rows';
+    const mech = this.task().mechanic;
+    if (mech === 'crane-move') return this.cm.onKeyDown(key);
+    const compare = mech === 'compare-rows';
     if (key === ' ') {
       if (compare) this.cr.pairOne();
       else void this.cb.sendOne();
@@ -254,9 +286,14 @@ export class TaskScene extends Scene {
     return false;
   }
 
+  onKeyUp(key: string): boolean {
+    return this.cm.visible ? this.cm.onKeyUp(key) : false;
+  }
+
   onInactive(): void {
     this.cb.cancelDrag();
     this.cr.cancelDrag();
+    this.cm.clearKeys();
   }
 
   update(t: Ticker): void {
@@ -264,5 +301,6 @@ export class TaskScene extends Scene {
     stack.world.tick?.(t.deltaMS);
     if (this.cb.visible) this.cb.update(t);
     if (this.cr.visible) this.cr.update(t);
+    if (this.cm.visible) this.cm.update(t);
   }
 }

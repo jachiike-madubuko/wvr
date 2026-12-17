@@ -93,7 +93,7 @@ test("adaptDeckForPack adapts titles, prompts, and riddles while keeping locked 
   expect(animals.blocks[0]?.videoSrc).toBeUndefined();
   expect(animals.blocks[3]?.title).not.toBe(space.blocks[3]?.title);
   expect(space.blocks[3]?.gameSlug).toBe("station-luna-math");
-  expect(animals.blocks[3]?.gameSlug).toBe("clover-meadow-math");
+  expect(animals.blocks[3]?.gameSlug).toBe("beaver-dam-math");
   expect(animals.blocks[4]?.riddle?.answer).toBe("dew");
 });
 

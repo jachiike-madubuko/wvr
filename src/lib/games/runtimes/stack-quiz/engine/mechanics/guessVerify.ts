@@ -219,6 +219,7 @@ export class GuessVerify extends Container {
     };
     if (p === 'guess') {
       this.layout(this.task.choices ? true : Dial.isWide(this.task.max, this.grade), 'guess');
+      this.lockBtn.setLabel(this.task.mechanic === 'crane-move' ? 'Start ▶' : 'Lock guess');
       this.chip.anchor.set(0.5);
       this.chip.position.set(-120, 0);
       this.title.text = 'Your guess';

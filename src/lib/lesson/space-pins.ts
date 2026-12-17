@@ -40,7 +40,7 @@ export type FlipBlock = BlockEntry & {
   riddle?: { clues: string[]; answer: string };
   choices?: { id: string; text: string; ok?: boolean }[];
   passage?: string[];
-  gameSlug?: "station-luna-math" | "clover-meadow-math";
+  gameSlug?: "station-luna-math" | "beaver-dam-math";
   demo?: boolean;
   continuation?: boolean;
 };
@@ -184,7 +184,7 @@ export function spaceFlipBlocks(): FlipBlock[] {
       standardCode: "2.OA.A.1",
       title: "Station Luna Math",
       kind: "game.math",
-      instr: "Help Bolt deliver fuel cells and clear moon dust on Station Luna.",
+      instr: "Guess how many cargo crates to move, then steer the crane with arrow keys to load Station Luna.",
       gameSlug: "station-luna-math",
       cta: "Finish & save mission",
       h: 178,

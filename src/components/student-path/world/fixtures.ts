@@ -35,7 +35,7 @@ interface BiomeStopSkin {
   expectedAnswer?: string;
   answerPlaceholder?: string;
   clues?: string[];
-  gameSlug?: "station-luna-math" | "clover-meadow-math";
+  gameSlug?: "station-luna-math" | "beaver-dam-math";
   cta: string;
 }
 
@@ -247,7 +247,7 @@ const BIOME_SKINS: Record<GradeLevel, Record<BiomeId, BiomeGradeDeckSkin>> = {
         },
         math: {
           title: "Station Luna Math",
-          instr: "Help Bolt deliver fuel cells and clear moon dust on Station Luna.",
+          instr: "Guess how many cargo crates to move, then steer the crane with arrow keys to load Station Luna.",
           gameSlug: "station-luna-math",
           cta: "Finish & save mission",
         },
@@ -310,9 +310,9 @@ const BIOME_SKINS: Record<GradeLevel, Record<BiomeId, BiomeGradeDeckSkin>> = {
           cta: "Save my answer",
         },
         math: {
-          title: "Clover Meadow Math",
-          instr: "Help Pip gather dewdrops and clear morning mist in Clover Meadow.",
-          gameSlug: "clover-meadow-math",
+          title: "Beaver Dam Math",
+          instr: "Guess how many logs to move, then guide Bucky the Beaver with arrow keys to build the dam.",
+          gameSlug: "beaver-dam-math",
           cta: "Finish & save mission",
         },
         science: {

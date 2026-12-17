@@ -54,7 +54,7 @@ export interface WorldBlock {
   clues?: string[];
   target?: number;
   riddle?: { clues: string[]; answer: string };
-  gameSlug?: "station-luna-math" | "clover-meadow-math";
+  gameSlug?: "station-luna-math" | "beaver-dam-math";
   demo?: boolean;
 }
 

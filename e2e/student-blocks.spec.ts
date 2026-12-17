@@ -186,57 +186,45 @@ test("renders 2-column Space mosaic with 3D flip activation, lazy hook iframe, a
   await expect(page.getByTestId("deck-progress")).toContainText("2 of 11 done");
   await expect(page.getByTestId("block-modal")).toHaveCount(0);
 
-  // 3. Flip open Art Paint-Bucket block, test fill/undo/keyboard/completion gate, and save
+  // 3. Flip open Art Paint-Bucket block, test fill/undo/Space-zoom/Enter/completion gate, and save
   await artTile.click();
   await expect(page.getByTestId("block-modal")).toHaveAttribute(
     "data-flip-phase",
     "open",
   );
   await expect(page.getByTestId("art-svg-canvas")).toBeVisible();
+  await expect(page.getByTestId("art-ink-layer")).toBeAttached();
   const artCompleteBtn = page.getByTestId("block-complete-btn");
   await expect(artCompleteBtn).toBeDisabled();
 
+  const regions = page.locator('[data-testid^="art-region-"]');
+  const regionCount = await regions.count();
+  expect(regionCount).toBeGreaterThanOrEqual(4);
+
+  const firstRegion = regions.nth(0);
+  const secondRegion = regions.nth(1);
+
   await page.getByTestId("swatch-signal-blue").click();
-  await page.getByTestId("art-region-red_planet").dispatchEvent("click");
-  await expect(page.getByTestId("art-region-red_planet")).toHaveAttribute(
-    "fill",
-    "#3d6cff",
-  );
+  await firstRegion.dispatchEvent("click");
+  await expect(firstRegion).toHaveAttribute("fill", "#3d6cff");
+  await expect(artCompleteBtn).toBeEnabled();
 
   await page.getByTestId("art-undo-btn").click();
-  await expect(page.getByTestId("art-region-red_planet")).toHaveAttribute(
-    "fill",
-    "#fffdf8",
-  );
-
-  const dome = page.getByTestId("art-region-station_dome");
-  await dome.focus();
-  await page.keyboard.press("Enter");
-  await expect(dome).toHaveAttribute("fill", "#3d6cff");
-  await expect(dome).toBeFocused();
-
-  await page.getByTestId("swatch-signal-mint").click();
-  const lunarRegionIds = [
-    "earth_far",
-    "red_planet",
-    "planet_crater_1",
-    "planet_crater_2",
-    "moon_ground",
-    "solar_panel_left",
-    "solar_panel_right",
-    "station_module",
-    "station_dome",
-    "station_window",
-    "airlock_door",
-    "antenna_dish",
-  ];
-  for (const id of lunarRegionIds.slice(0, -1)) {
-    await page.getByTestId(`art-region-${id}`).dispatchEvent("click");
-  }
+  await expect(firstRegion).toHaveAttribute("fill", "#fffdf8");
   await expect(artCompleteBtn).toBeDisabled();
-  await page
-    .getByTestId(`art-region-${lunarRegionIds[lunarRegionIds.length - 1]}`)
-    .dispatchEvent("click");
+
+  // Hold Spacebar to magnify, release Spacebar to reset
+  const canvasFrame = page.getByTestId("art-canvas-frame");
+  await expect(canvasFrame).toHaveAttribute("data-zoomed", "false");
+  await page.keyboard.down("Space");
+  await expect(canvasFrame).toHaveAttribute("data-zoomed", "true");
+  await page.keyboard.up("Space");
+  await expect(canvasFrame).toHaveAttribute("data-zoomed", "false");
+
+  await secondRegion.focus();
+  await page.keyboard.press("Enter");
+  await expect(secondRegion).toHaveAttribute("fill", "#3d6cff");
+  await expect(secondRegion).toBeFocused();
   await expect(artCompleteBtn).toBeEnabled();
 
   const artSave = page.waitForResponse(
@@ -553,23 +541,27 @@ test("embeds Space & Animals PixiJS 2.OA.A.1 math games for Cosmo vs Pulsar and 
       "station-luna-math",
     );
     await expect(page.locator('[data-testid="stack-math-host"] canvas')).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("block-modal")).toHaveCount(0);
     await expect(page.getByTestId("stack-math-host")).toHaveCount(0);
 
-    // 3. Switch via tour pill to Pulsar (Animals) -> adapts lesson title & loads Clover Meadow PixiJS game
+    // 3. Switch via tour pill to Pulsar (Animals) -> adapts lesson title & loads Beaver Dam PixiJS game
     await page.getByTestId("demo-tour-pulsar").click();
     await expect(page.locator("header")).toContainText("Clover Meadow Trail");
     await page.getByTestId("student-tab-blocks").click();
     await page.locator('[data-block-id="math"]').click();
     await expect(page.getByTestId("block-modal")).toHaveAttribute("data-flip-phase", "open");
     await expect(page.getByTestId("block-standard-code")).toContainText("2.OA.A.1");
-    await expect(page.getByTestId("block-modal")).toContainText("dewdrops");
+    await expect(page.getByTestId("block-modal")).toContainText("logs");
     await expect(page.getByTestId("stack-math-host")).toHaveAttribute(
       "data-game-slug",
-      "clover-meadow-math",
+      "beaver-dam-math",
     );
     await expect(page.locator('[data-testid="stack-math-host"] canvas')).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("block-modal")).toHaveCount(0);
 

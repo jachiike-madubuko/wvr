@@ -17,6 +17,7 @@ export function loadStationLunaMath(): Stack {
   return {
     slug: m.slug,
     mode: "game",
+    defaultMechanic: m.overrides?.mechanic,
     ids: m.layers,
     world: w,
     grade: g,

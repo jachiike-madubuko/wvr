@@ -1,12 +1,13 @@
 // The public contract between the engine and library layers (see _factory/layer-contract.md).
 // Layers import ONLY types from this file. Runtime classes reach them through `Kit`, so a layer
 // never resolves 'pixi.js' itself and the library stays engine-agnostic on disk.
-import type { Container, Graphics, Text, TextStyleOptions } from 'pixi.js';
+import type { Container, FillGradient, Graphics, Text, TextStyleOptions } from 'pixi.js';
 
-export type { Container, Graphics, Text };
+export type { Container, FillGradient, Graphics, Text };
 
 export interface Kit {
   Container: typeof Container;
+  FillGradient: typeof FillGradient;
   Graphics: typeof Graphics;
   Text: typeof Text;
   /** Runs fn(progress 0..1) over ms. Resolves early (silently) if `owner` is destroyed. */
@@ -154,6 +155,23 @@ export interface StoryKit {
   write(shape: StoryShape, rng: () => number): { story: string; hint: string };
 }
 
+export interface CarrierView extends Container, Ticking {
+  /** Local attachment point where a grabbed item is reparented. */
+  readonly hook: Container;
+  setCarrying(on: boolean): void;
+  setGrabbing(on: boolean): void;
+}
+
+export interface CraneArt {
+  style: 'gantry' | 'river';
+  railY: number;
+  minY: number;
+  maxY: number;
+  drawTrack(w: number): Container;
+  createCarrier(): CarrierView;
+  controlsHint?: string;
+}
+
 export interface WorldLayer extends Ticking {
   id: string;
   nouns: WorldNouns;
@@ -178,6 +196,10 @@ export interface WorldLayer extends Ticking {
   createSite(spec: SiteSpec): SiteView;
   /** Optional: a tower or similar that shows how far the whole game has come. `lit` 0–1. */
   drawBeacon?(lit: number): Container & { setLit(lit: number): void };
+  /** Optional: custom crane/carrier visuals for the `crane-move` mechanic. */
+  crane?: CraneArt;
+  /** Set false when `playHook` is a no-op so the title screen hides "Watch intro". */
+  hasHook?: boolean;
   playHook(ctx: HookContext): Promise<void>;
 }
 
@@ -310,7 +332,7 @@ export interface PlayTask {
   /** Title of step 2 ("Deliver!"). */
   actTitle?: string;
   /** Which mechanic acts the story out. Default collect-build. */
-  mechanic?: 'collect-build' | 'compare-rows';
+  mechanic?: 'collect-build' | 'compare-rows' | 'crane-move';
   /** ≤ 2 short sentences, no equations. */
   story: string;
   speech?: string;
@@ -352,7 +374,7 @@ export type LayerModule<T> = { default: (kit: Kit) => T };
 export interface GameManifest {
   slug: string;
   layers: { world: string | null; grade: string | null; standard: string | null };
-  overrides?: { learner?: Partial<GradeLayer>; standard?: Record<string, unknown> };
+  overrides?: { learner?: Partial<GradeLayer>; standard?: Record<string, unknown>; mechanic?: 'collect-build' | 'crane-move' };
   /** Teacher-facing title for the teacher view. */
   title?: string;
 }
@@ -366,4 +388,5 @@ export interface Stack {
   world: WorldLayer;
   grade: GradeLayer;
   standard: StandardLayer | null;
+  defaultMechanic?: 'collect-build' | 'crane-move';
 }

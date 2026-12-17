@@ -35,6 +35,7 @@ export class StackTitleScene extends Scene {
     free.visible = stack.mode !== 'sandbox';
     const again = new Button('Watch intro', 260, 70, () => go(new HookScene()), 0x445069, 30);
     again.position.set(DESIGN_W / 2 + 120, free.visible ? 635 : 540);
+    again.visible = w.hasHook !== false;
     const mute = iconButton(sfx.muted ? '🔇' : '🔊', () => {
       sfx.toggleMute();
       go(new StackTitleScene());

@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProgressEvent } from "@/lib/games/runtimes/stack-quiz/engine/progress/events";
 
-export type MathGameSlug = "station-luna-math" | "clover-meadow-math";
+export type MathGameSlug = "station-luna-math" | "beaver-dam-math";
 
 /** Pre-unlock all 6 blocks on the demo link (marks blocks 1–5 done so block 6 is also open). */
 export const DEMO_UNLOCK: Record<MathGameSlug, string[]> = {
   "station-luna-math": ["b1-bring", "b2-take", "b3-missing", "b4-compare", "b5-big"],
-  "clover-meadow-math": ["b1-bring", "b2-take", "b3-missing", "b4-compare", "b5-big"],
+  "beaver-dam-math": ["b1-bring", "b2-take", "b3-missing", "b4-compare", "b5-big"],
 };
 
 type Status = "loading" | "ready" | "error";
@@ -60,8 +60,8 @@ export function StackMathGame({
       try {
         const [{ mountBlock }, { pack }] = await Promise.all([
           import("@/lib/games/runtimes/stack-quiz/engine/block/mount"),
-          slug === "clover-meadow-math"
-            ? import("@/lib/games/runtimes/stack-quiz/pack-clover-meadow-math")
+          slug === "beaver-dam-math"
+            ? import("@/lib/games/runtimes/stack-quiz/pack-beaver-dam-math")
             : import("@/lib/games/runtimes/stack-quiz/pack-station-luna-math"),
         ]);
         const el = hostRef.current;
@@ -80,6 +80,7 @@ export function StackMathGame({
 
         const block = mountBlock(el, {
           pack,
+          blockId: "b3-missing",
           student: studentId,
           storage,
           onProgress: (event) => {
@@ -128,7 +129,7 @@ export function StackMathGame({
         className="w-full overflow-hidden rounded-xl"
         style={{
           aspectRatio: "16 / 9",
-          background: slug === "clover-meadow-math" ? "#163326" : "#070b1f",
+          background: slug === "beaver-dam-math" ? "#163326" : "#070b1f",
         }}
       />
       {status === "loading" && (

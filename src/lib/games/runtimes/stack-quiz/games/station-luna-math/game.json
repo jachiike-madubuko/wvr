@@ -1,13 +1,16 @@
 {
   "slug": "station-luna-math",
-  "title": "CCSS 2.OA.A.1 · Station Luna Math (Space)",
+  "title": "CCSS 2.OA.A.1 · Station Luna Cargo Crane (Space)",
   "layers": {
     "world": "station-luna",
     "grade": "g2-3",
     "standard": "ccss-2.OA.A.1"
   },
   "overrides": {
-    "learner": { "readAloud": "off" },
+    "learner": {
+      "readAloud": "off"
+    },
+    "mechanic": "crane-move",
     "standard": {}
   }
 }

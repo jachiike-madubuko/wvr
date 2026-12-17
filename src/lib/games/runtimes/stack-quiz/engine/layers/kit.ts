@@ -1,4 +1,4 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, FillGradient, Graphics, Text } from 'pixi.js';
 import { sfx } from '../core/sfx';
 import { easeInOutCubic, easeOutBack, easeOutCubic, linear, tween, wait } from '../core/tween';
 import type { Kit } from './types';
@@ -7,6 +7,7 @@ import type { Kit } from './types';
 export function makeKit(fontFamily = 'Fredoka'): Kit {
   return {
     Container,
+    FillGradient,
     Graphics,
     Text,
     tween,

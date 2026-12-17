@@ -61,7 +61,8 @@ export function toPlayTask(task: Task, stack: Stack): PlayTask {
   }
 
   if (site.mode === 'dissolve') return stageDissolve(task, site, base, q);
-  return stageFill(task, base, q);
+  const res = stageFill(task, base, q);
+  return stack.defaultMechanic === 'crane-move' ? { ...res, mechanic: 'crane-move' } : res;
 }
 
 type Base = Omit<PlayTask, 'siteStart' | 'depot' | 'proof'>;

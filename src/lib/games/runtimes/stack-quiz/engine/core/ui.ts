@@ -26,11 +26,13 @@ export function panel(w: number, h: number, radius = 36): Graphics {
 }
 
 export class Button extends Container {
+  private readonly caption: Text;
   constructor(text: string, w: number, h: number, onTap: () => void, color = theme.colors.button, fontSize = 40) {
     super();
     const shadow = new Graphics().roundRect(-w / 2, -h / 2 + 8, w, h, h / 3).fill({ color: 0x000000, alpha: 0.35 });
     const body = new Graphics().roundRect(-w / 2, -h / 2, w, h, h / 3).fill(color).stroke({ width: 4, color: 0xffffff, alpha: 0.6 });
-    this.addChild(shadow, body, label(text, fontSize, 0xffffff, { stroke: { color: 0x000000, width: 5 } }));
+    this.caption = label(text, fontSize, 0xffffff, { stroke: { color: 0x000000, width: 5 } });
+    this.addChild(shadow, body, this.caption);
     this.eventMode = 'static';
     this.cursor = 'pointer';
     this.hitArea = new Rectangle(-w / 2, -h / 2, w, h);
@@ -44,6 +46,10 @@ export class Button extends Container {
       sfx.tap();
       onTap();
     });
+  }
+  setLabel(text: string): void {
+    this.caption.text = text;
+    this.accessibleTitle = text;
   }
 }
 

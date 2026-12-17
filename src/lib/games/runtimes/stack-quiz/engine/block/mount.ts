@@ -4,14 +4,15 @@ import 'pixi.js/unsafe-eval';
 import { Application, Ticker } from 'pixi.js';
 import { bindApp, unbindApp } from '../core/app';
 import { HostApi, setHost } from '../core/host';
-import { dispatchInactive, dispatchKey, go, initScenes, resetScenes } from '../core/scene';
+import { dispatchInactive, dispatchKey, dispatchKeyUp, go, initScenes, resetScenes } from '../core/scene';
 import { sfx } from '../core/sfx';
 import { cancelSpeech } from '../core/speech';
 import { clock } from '../core/tween';
 import { memoryStorage, setStorage } from '../core/storage';
 import { firstScene, playSceneFor } from '../scenes/play';
+import { TaskScene } from '../stack/TaskScene';
 import { Disposables } from './disposables';
-import { clearPack, type GamePack, InvalidPackError, levels, setPack, theme, validatePack } from './pack';
+import { clearPack, type GamePack, InvalidPackError, levels, mechanic, setPack, stack, theme, validatePack } from './pack';
 import { BlockLifecycle, BlockStateError, type BlockState } from './lifecycle';
 
 export interface BlockOptions extends HostApi {
@@ -19,6 +20,8 @@ export interface BlockOptions extends HostApi {
   pack: GamePack;
   /** Start straight in this level (skips the title). Default: title screen. */
   levelId?: string;
+  /** Stack games: start straight in this block id (skips start/title/map). */
+  blockId?: string;
   /** Move keyboard focus into the block when it is activated. Default true. */
   focusOnActivate?: boolean;
 }
@@ -129,7 +132,11 @@ export function mountBlock(container: HTMLElement, options: BlockOptions): Block
     disposables.add(() => ro.disconnect());
 
     const startIdx = options.levelId ? levels.findIndex((l) => l.id === options.levelId) : -1;
-    go(startIdx >= 0 ? playSceneFor(startIdx) : firstScene());
+    const directBlock =
+      mechanic === 'stack' && options.blockId && stack?.standard
+        ? stack.standard.blocks.find((b) => b.id === options.blockId)
+        : undefined;
+    go(directBlock ? new TaskScene(directBlock) : startIdx >= 0 ? playSceneFor(startIdx) : firstScene());
     a.render(); // a still frame, so an inactive block is not blank
 
     setRunning(wantActive);
@@ -152,9 +159,19 @@ export function mountBlock(container: HTMLElement, options: BlockOptions): Block
           e.stopPropagation();
         }
       };
+      const onKeyUp = (e: KeyboardEvent) => {
+        if (lifecycle.state !== 'active') return;
+        if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+        if (dispatchKeyUp(e.key)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      };
       container.addEventListener('keydown', onKey);
+      container.addEventListener('keyup', onKeyUp);
       disposables.add(() => {
         container.removeEventListener('keydown', onKey);
+        container.removeEventListener('keyup', onKeyUp);
         if (!hadTabIndex) container.removeAttribute('tabindex');
       });
       readyPromise = init();

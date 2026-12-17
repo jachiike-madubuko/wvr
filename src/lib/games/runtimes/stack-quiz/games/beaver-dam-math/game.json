@@ -1,0 +1,16 @@
+{
+  "slug": "beaver-dam-math",
+  "title": "CCSS 2.OA.A.1 · Beaver Dam Builders (Animals)",
+  "layers": {
+    "world": "beaver-dam",
+    "grade": "g2-3",
+    "standard": "ccss-2.OA.A.1"
+  },
+  "overrides": {
+    "learner": {
+      "readAloud": "off"
+    },
+    "mechanic": "crane-move",
+    "standard": {}
+  }
+}
