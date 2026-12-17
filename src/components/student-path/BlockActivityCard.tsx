@@ -8,7 +8,7 @@ import {
   nextAttemptState,
   type MosaicBlock,
 } from "@/lib/student-path/deck";
-import { LUNAR_STATION_SCHEMA } from "@/lib/art/schemas/lunar-station";
+import { STATION_LUNA_ART_SCHEMA } from "@/lib/art/schemas/station-luna-art";
 import { DrawPad } from "./DrawPad";
 import { PaintBucketBlock } from "./PaintBucketBlock";
 import { StackMathGame } from "./StackMathGame";
@@ -312,7 +312,7 @@ export function BlockActivityCard({
 
         {block.kind === "image.fill" && (
           <PaintBucketBlock
-            schema={LUNAR_STATION_SCHEMA}
+            schema={STATION_LUNA_ART_SCHEMA}
             initialFills={fillData}
             onFillsChange={(fills, isDone) => {
               setFillData(fills);

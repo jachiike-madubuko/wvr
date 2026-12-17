@@ -60,20 +60,30 @@ describe("ArtCanvasEngine", () => {
     expect(onRegionFill).toHaveBeenCalled();
   });
 
-  it("completes free-expression only after all regions are colored and fires onComplete once", () => {
+  it("completes free-expression at minFills (default 1), reverts on undo, and fires onComplete once", () => {
     const { engine, onComplete, advance } = makeEngine();
-    for (const r of LUNAR_STATION_SCHEMA.regions.slice(0, -1)) {
-      engine.fillRegion(r.id);
-    }
     expect(engine.isComplete()).toBe(false);
-    expect(onComplete).not.toHaveBeenCalled();
+    expect(engine.filledCount).toBe(0);
 
     advance(4000);
-    engine.fillRegion(LUNAR_STATION_SCHEMA.regions.at(-1)!.id);
+    engine.fillRegion(LUNAR_STATION_SCHEMA.regions[0]!.id);
+    expect(engine.filledCount).toBe(1);
     expect(engine.isComplete()).toBe(true);
     expect(engine.done).toBe(true);
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(onComplete.mock.calls[0]?.[0]?.durationSec).toBe(4);
+
+    engine.undo();
+    expect(engine.filledCount).toBe(0);
+    expect(engine.isComplete()).toBe(false);
+    expect(engine.done).toBe(false);
+
+    const custom = makeEngine({ ...LUNAR_STATION_SCHEMA, minFills: 3 });
+    custom.engine.fillRegion(LUNAR_STATION_SCHEMA.regions[0]!.id);
+    custom.engine.fillRegion(LUNAR_STATION_SCHEMA.regions[1]!.id);
+    expect(custom.engine.isComplete()).toBe(false);
+    custom.engine.fillRegion(LUNAR_STATION_SCHEMA.regions[2]!.id);
+    expect(custom.engine.isComplete()).toBe(true);
   });
 
   it("enforces targetColor in guided-match mode and round-trips initialFills without double-firing", () => {
@@ -181,11 +191,30 @@ describe("PaintBucketBlock SSR", () => {
     expect(html).toContain('data-testid="art-svg-canvas"');
     expect(html).toContain('data-testid="art-undo-btn"');
     expect(html).toContain('data-testid="art-clear-btn"');
+    expect(html).toContain('data-testid="art-canvas-frame"');
+    expect(html).toContain('data-testid="art-zoom-btn"');
+    expect(html).not.toContain('data-testid="art-ink-layer"');
     for (const s of DEFAULT_PALETTE) {
       expect(html).toContain(`data-testid="swatch-${s.id}"`);
     }
     for (const r of LUNAR_STATION_SCHEMA.regions) {
       expect(html).toContain(`data-testid="art-region-${r.id}"`);
     }
+  });
+
+  it("renders non-interactive inkPaths overlay and fillRule when supplied", () => {
+    const traced: ArtworkSchema = {
+      id: "traced_demo",
+      title: "Traced demo",
+      viewBox: "0 0 100 100",
+      validationMode: "free-expression",
+      regions: [
+        { id: "ring", label: "Ring", tag: "path", attrs: { d: "M10,10 H90 V90 H10 Z", fillRule: "evenodd" } },
+      ],
+      inkPaths: ["M8,8 H92 V92 H8 Z"],
+    };
+    const html = renderToStaticMarkup(createElement(PaintBucketBlock, { schema: traced }));
+    expect(html).toContain('data-testid="art-ink-layer"');
+    expect(html).toContain('fill-rule="evenodd"');
   });
 });

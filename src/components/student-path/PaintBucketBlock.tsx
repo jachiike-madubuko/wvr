@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { ArtCanvasEngine, type ArtworkSchema, type CompleteEvent, type FillEvent, type Swatch } from "@/lib/art/ArtCanvasEngine";
 import { DEFAULT_PALETTE } from "@/lib/art/palette";
 
@@ -57,8 +57,41 @@ export function PaintBucketBlock({
     [engine, onFillsChange],
   );
 
+  const hasInkOverlay = Boolean(schema.inkPaths?.length);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const pointerPctRef = useRef<{ x: number; y: number }>({ x: 50, y: 50 });
+  const [zoomed, setZoomed] = useState(false);
+  const [zoomOrigin, setZoomOrigin] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
+
+  useEffect(() => {
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+        return;
+      }
+      e.preventDefault();
+      if (!e.repeat) {
+        setZoomOrigin({ ...pointerPctRef.current });
+        setZoomed(true);
+      }
+    };
+    const onKeyUp = (e: globalThis.KeyboardEvent) => {
+      if (e.code === "Space") setZoomed(false);
+    };
+    const onBlur = () => setZoomed(false);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
   const onKey = (id: string) => (e: KeyboardEvent) => {
-    if (e.key === "Enter" || e.key === " ") {
+    if (e.key === "Enter") {
       e.preventDefault();
       engine.fillRegion(id);
     }
@@ -117,13 +150,34 @@ export function PaintBucketBlock({
           </button>
         </div>
       </div>
-      <div style={{ background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 16, padding: 8 }}>
+      <div
+        ref={frameRef}
+        data-testid="art-canvas-frame"
+        data-zoomed={zoomed ? "true" : "false"}
+        onPointerMove={(e) => {
+          const rect = frameRef.current?.getBoundingClientRect();
+          if (!rect || rect.width <= 0 || rect.height <= 0) return;
+          const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+          const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+          pointerPctRef.current = { x, y };
+        }}
+        style={{ background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 16, padding: 8, overflow: "hidden", position: "relative" }}
+      >
         <svg
           data-testid="art-svg-canvas"
           viewBox={schema.viewBox}
           role="group"
           aria-label={schema.title}
-          style={{ width: "100%", height: "auto", maxHeight: 210, display: "block" }}
+          style={{
+            width: "100%",
+            height: "auto",
+            maxHeight: 210,
+            display: "block",
+            transform: zoomed ? "scale(2.6)" : "scale(1)",
+            transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+            transition: "transform 120ms ease-out",
+            cursor: zoomed ? "crosshair" : "default",
+          }}
         >
           {schema.regions.map((r) => {
             const fill = engine.fillOf(r.id);
@@ -133,8 +187,8 @@ export function PaintBucketBlock({
                 <Shape
                   {...r.attrs}
                   fill={fill}
-                  stroke={INK}
-                  strokeWidth={2}
+                  stroke={hasInkOverlay ? fill : INK}
+                  strokeWidth={hasInkOverlay ? 0.8 : 2}
                   strokeLinejoin="round"
                   data-testid={`art-region-${r.id}`}
                   tabIndex={0}
@@ -152,7 +206,31 @@ export function PaintBucketBlock({
               </g>
             );
           })}
+          {hasInkOverlay && (
+            <g data-testid="art-ink-layer" pointerEvents="none" aria-hidden="true">
+              {schema.inkPaths!.map((d, i) => (
+                <path key={i} d={d} fill={INK} fillRule="evenodd" />
+              ))}
+            </g>
+          )}
         </svg>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12, fontWeight: 600 }}>
+        <span style={{ opacity: 0.85 }}>
+          {engine.filledCount} / {schema.regions.length} colored
+        </span>
+        <button
+          type="button"
+          data-testid="art-zoom-btn"
+          aria-pressed={zoomed}
+          onClick={() => {
+            setZoomOrigin({ ...pointerPctRef.current });
+            setZoomed((z) => !z);
+          }}
+          style={{ ...pill, minHeight: 32, padding: "0 12px", fontSize: 12, cursor: "pointer" }}
+        >
+          {zoomed ? "2.6x Zoom (release Space)" : "Hold Space to zoom"}
+        </button>
       </div>
     </div>
   );

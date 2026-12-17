@@ -25,6 +25,8 @@ export type ArtworkSchema = {
   viewBox: string;
   validationMode: ValidationMode;
   regions: Region[];
+  inkPaths?: string[];
+  minFills?: number;
 };
 
 export type Swatch = { id: string; label: string; hex: string };
@@ -109,6 +111,13 @@ export class ArtCanvasEngine {
   get done(): boolean {
     return this.completed;
   }
+  get filledCount(): number {
+    let count = 0;
+    for (const r of this.schema.regions) {
+      if (!same(this.fillOf(r.id), r.defaultFill ?? BLANK)) count += 1;
+    }
+    return count;
+  }
 
   fillOf(regionId: string): string {
     return this.states.get(regionId)?.fill ?? BLANK;
@@ -137,6 +146,7 @@ export class ArtCanvasEngine {
     this.history.push({ regionId, previousFill, newFill: this.selected });
     this.attemptCount += 1;
     this.states.set(regionId, { ...current, fill: this.selected });
+    if (!this.isComplete()) this.completed = false;
     this.emit("fill", regionId, previousFill, this.selected);
     this.notify();
     this.evaluateCompletion();
@@ -148,6 +158,7 @@ export class ArtCanvasEngine {
     const current = this.states.get(last.regionId);
     if (!current) return;
     this.states.set(last.regionId, { ...current, fill: last.previousFill });
+    this.completed = this.isComplete();
     this.emit("undo", last.regionId, last.newFill, last.previousFill);
     this.notify();
   }
@@ -171,7 +182,8 @@ export class ArtCanvasEngine {
     if (this.schema.validationMode === "guided-match") {
       return states.every((s) => !s.targetColor || same(s.fill, s.targetColor));
     }
-    return this.schema.regions.every((r) => !same(this.fillOf(r.id), r.defaultFill ?? BLANK));
+    const target = Math.min(this.schema.minFills ?? 1, this.schema.regions.length);
+    return this.filledCount >= target;
   }
 
   private evaluateCompletion(): void {
