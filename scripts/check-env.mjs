@@ -27,6 +27,7 @@ const FORBIDDEN = [
   { name: "SUPABASE_SECRET_KEY", why: "legacy RLS-bypassing key must not exist in app environment" },
   { name: "SUPABASE_SERVICE_ROLE_KEY", why: "legacy RLS-bypassing key must not exist in app environment" },
   { name: "NEXT_PUBLIC_SUPABASE_SECRET_KEY", why: "would expose an RLS-bypassing key in the browser bundle" },
+  { name: "NEXT_PUBLIC_QUIVERAI_API_KEY", why: "would expose QuiverAI API credentials in the browser bundle" },
 ];
 
 for (const { name, why } of FORBIDDEN) {
@@ -62,8 +63,11 @@ for (const file of walkTs(join(ROOT, "src"))) {
     if (/from\s+["'](@\/lib\/db|pg)["']/.test(src)) {
       problems.push(`${rel}: "use client" module must not import server DB modules.`);
     }
-    if (/DATABASE_URL(_UNPOOLED)?/.test(src)) {
-      problems.push(`${rel}: "use client" module must not reference DATABASE_URL.`);
+    if (/DATABASE_URL(_UNPOOLED)?|QUIVERAI_API_KEY/.test(src)) {
+      problems.push(`${rel}: "use client" module must not reference server secrets.`);
+    }
+    if (/from\s+["']@\/lib\/art\/svg-generator["']/.test(src)) {
+      problems.push(`${rel}: "use client" module must not import server SVG generator.`);
     }
   }
 }

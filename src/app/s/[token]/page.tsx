@@ -9,13 +9,14 @@ export default async function StudentPathPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ student?: string | string[] }>;
+  searchParams: Promise<{ student?: string | string[]; view?: string | string[] }>;
 }) {
   const [{ token }, query] = await Promise.all([params, searchParams]);
   const initialStudentId =
     typeof query.student === "string" && query.student.trim()
       ? query.student.trim()
       : null;
+  const initialView = query.view === "blocks" ? "blocks" : "world";
   const [data, simContext] = await Promise.all([
     openStudentPath(token),
     getDemoSimulationContext(token),
@@ -43,6 +44,7 @@ export default async function StudentPathPage({
       initialCompletedIds={data.progress.completedBlockIds ?? []}
       roster={data.roster}
       initialStudentId={initialStudentId}
+      initialView={initialView}
       initialCollectiblesByStudent={data.collectiblesByStudent}
       initialSwitchRequestsByStudent={data.switchRequestsByStudent}
       simulationEnabled={simContext.enabled}

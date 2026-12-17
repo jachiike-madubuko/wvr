@@ -35,6 +35,7 @@ interface BiomeStopSkin {
   expectedAnswer?: string;
   answerPlaceholder?: string;
   clues?: string[];
+  gameSlug?: "station-luna-math" | "clover-meadow-math";
   cta: string;
 }
 
@@ -96,8 +97,8 @@ export const GRADE_CORES: Record<GradeLevel, readonly AcademicStopCore[]> = {
       id: "math",
       role: "try",
       subject: "math",
-      standardCode: "2.OA.B.2",
-      objective: "Make 10 by combining equal parts and addends",
+      standardCode: "2.OA.A.1",
+      objective: "Solve add and subtract word problems within 100",
       answerType: "choice",
     },
     {
@@ -245,15 +246,10 @@ const BIOME_SKINS: Record<GradeLevel, Record<BiomeId, BiomeGradeDeckSkin>> = {
           cta: "Save my answer",
         },
         math: {
-          title: "Make Ten Fuel Cells",
-          instr:
-            "The rover already holds 6 fuel cells. How many more fuel cells make 10 in total?",
-          choices: [
-            { id: "a", text: "4 fuel cells", ok: true },
-            { id: "b", text: "3 fuel cells", ok: false },
-            { id: "c", text: "6 fuel cells", ok: false },
-          ],
-          cta: "That's 10",
+          title: "Station Luna Math",
+          instr: "Help Bolt deliver fuel cells and clear moon dust on Station Luna.",
+          gameSlug: "station-luna-math",
+          cta: "Finish & save mission",
         },
         science: {
           title: "The Floating Riddle",
@@ -314,15 +310,10 @@ const BIOME_SKINS: Record<GradeLevel, Record<BiomeId, BiomeGradeDeckSkin>> = {
           cta: "Save my answer",
         },
         math: {
-          title: "Make Ten Dewdrops",
-          instr:
-            "Pip gathered 6 shining dewdrops on a leaf. How many more dewdrops make 10 in total?",
-          choices: [
-            { id: "a", text: "4 dewdrops", ok: true },
-            { id: "b", text: "5 dewdrops", ok: false },
-            { id: "c", text: "2 dewdrops", ok: false },
-          ],
-          cta: "That's 10",
+          title: "Clover Meadow Math",
+          instr: "Help Pip gather dewdrops and clear morning mist in Clover Meadow.",
+          gameSlug: "clover-meadow-math",
+          cta: "Finish & save mission",
         },
         science: {
           title: "The Dewdrop Riddle",
@@ -873,7 +864,7 @@ export function composeLessonDeck(
     return {
       id: core.id,
       role: core.role,
-      kind: isVideoHook ? "video.story" : "text.question",
+      kind: isVideoHook ? "video.story" : stopSkin.gameSlug ? "game.math" : "text.question",
       subject: core.subject,
       standardCode: core.standardCode,
       objective: core.objective,
@@ -888,6 +879,7 @@ export function composeLessonDeck(
       expectedAnswer: stopSkin.expectedAnswer,
       answerPlaceholder: stopSkin.answerPlaceholder,
       clues: stopSkin.clues,
+      gameSlug: stopSkin.gameSlug,
       cta: stopSkin.cta,
     };
   });

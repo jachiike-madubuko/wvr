@@ -12,11 +12,13 @@ const WORLD_BLOCK_KINDS = new Set<WorldBlockKind>([
   "video.story",
   "image.draw",
   "image.art",
+  "image.fill",
   "riddle",
   "pbl.manipulative",
   "text.read",
   "text.write",
   "game.brain",
+  "game.math",
   "placeholder",
 ]);
 
@@ -32,17 +34,24 @@ export function toWorldBlocks(deck: readonly MosaicBlock[]): WorldBlock[] {
     role: block.role,
     kind: toWorldBlockKind(block.kind),
     subject: block.subject,
+    standardCode: block.standardCode,
     title: block.title,
     instr: block.instr,
     cta: block.cta,
     dur: block.dur,
     videoId: block.videoId ?? undefined,
     videoSrc: block.videoSrc,
+    storyFrames: block.storyFrames,
     passage: block.passage,
     choices: block.choices,
+    gameSlug: block.gameSlug,
     demo: block.demo,
     ...(block.kind === "riddle"
-      ? { riddle: { clues: [...RIDDLE.clues], answer: RIDDLE.answer } }
+      ? {
+          riddle: block.riddle
+            ? { clues: [...block.riddle.clues], answer: block.riddle.answer }
+            : { clues: [...RIDDLE.clues], answer: RIDDLE.answer },
+        }
       : {}),
   }));
 }

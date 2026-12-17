@@ -27,6 +27,7 @@ export const B: BlockEntry[] = [
   { id: "image.draw", type: "image", sub: "Draw", role: "try", title: "Split the Moon", instr: "Draw a line to split the shape into 2 equal halves.", cta: "Save my drawing", h: 190 },
   { id: "image.display", type: "image", sub: "Display", role: "start", title: "Look at the fuel cells", instr: "Notice how each side matches.", cta: "Got it", h: 160 },
   { id: "image.art", type: "image", sub: "Art", role: "next", title: "Design your own patch", instr: "Pick a color and draw your Station Luna crest.", cta: "Add to the gallery", h: 186 },
+  { id: "image.fill", type: "image", sub: "Paint bucket", role: "next", title: "Light up the moon station", instr: "Pick a color, then tap a part to fill it. Color the red planet too.", cta: "Add to the gallery", h: 300 },
   { id: "image.meme", type: "image", sub: "Meme", role: "next", title: "Caption the mission", instr: "Type a top line and bottom line.", cta: "Post it", h: 170 },
   { id: "video.reference", type: "video", sub: "Reference", role: "try", title: "How equal halves work", instr: "Watch as much as you need.", cta: "That helped", dur: 42, h: 168 },
   { id: "video.instructions", type: "video", sub: "Instructions", role: "start", title: "Set up your board", instr: "Follow the three setup steps.", cta: "I'm set up", dur: 70, h: 180 },

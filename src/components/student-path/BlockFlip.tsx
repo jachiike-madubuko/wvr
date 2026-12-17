@@ -20,6 +20,7 @@ import type {
   StudentRosterItem,
 } from "@/lib/student-path/data";
 import {
+  adaptDeckForPack,
   buildMosaicDeck,
   isBlockUnlocked,
   resolveInitialStudent,
@@ -78,6 +79,7 @@ export function BlockFlip({
   initialCompletedIds,
   roster,
   initialStudentId,
+  initialView = "world",
   initialCollectiblesByStudent,
   initialSwitchRequestsByStudent,
   simulationEnabled = false,
@@ -88,22 +90,41 @@ export function BlockFlip({
   initialCompletedIds: string[];
   roster: StudentRosterItem[];
   initialStudentId?: string | null;
+  initialView?: "world" | "blocks";
   initialCollectiblesByStudent?: Record<string, StudentCollectiblesBundle>;
   initialSwitchRequestsByStudent?: Record<string, StudentSwitchState>;
   simulationEnabled?: boolean;
   demoStudentIds?: string[];
 }) {
-  const deck = useMemo(() => buildMosaicDeck(payload), [payload]);
-  const worldBlocks = useMemo(() => toWorldBlocks(deck), [deck]);
-  const [student, setStudent] = useState<StudentRosterItem | null>(() =>
-    resolveInitialStudent(roster, initialStudentId),
+  const baseDeck = useMemo(() => buildMosaicDeck(payload), [payload]);
+  const initialStudent = useMemo(
+    () => resolveInitialStudent(roster, initialStudentId),
+    [roster, initialStudentId],
   );
-  const [activeTab, setActiveTab] = useState<"blocks" | "world" | "inventory">("blocks");
-  const [completedIds, setCompletedIds] =
-    useState<string[]>(initialCompletedIds);
+  const [student, setStudent] = useState<StudentRosterItem | null>(initialStudent);
+  const [activeTab, setActiveTab] = useState<"blocks" | "world" | "inventory">(initialView);
   const [collectiblesByStudent, setCollectiblesByStudent] = useState<
     Record<string, StudentCollectiblesBundle>
   >(() => initialCollectiblesByStudent ?? {});
+  // ponytail: open_student_path returns token-level progress; isolated per student in client state on Switch until per-student session hydrate is needed.
+  const [completedByStudent, setCompletedByStudent] = useState<Record<string, string[]>>(() =>
+    initialStudent ? { [initialStudent.id]: initialCompletedIds } : {},
+  );
+  const completedIds = useMemo(
+    () => (student ? (completedByStudent[student.id] ?? []) : []),
+    [student, completedByStudent],
+  );
+  const currentPackId = student ? collectiblesByStudent[student.id]?.packId : undefined;
+  const { lessonTitle, blocks: deck } = useMemo(
+    () =>
+      adaptDeckForPack(
+        baseDeck,
+        currentPackId,
+        payload.title ?? "Sunny and her sister on Station Luna",
+      ),
+    [baseDeck, currentPackId, payload.title],
+  );
+  const worldBlocks = useMemo(() => toWorldBlocks(deck.slice(0, 5)), [deck]);
   const [switchRequestsByStudent, setSwitchRequestsByStudent] = useState<
     Record<string, StudentSwitchState>
   >(() => initialSwitchRequestsByStudent ?? {});
@@ -322,7 +343,7 @@ export function BlockFlip({
       if (ok) {
         const currentIdx = deck.findIndex((b) => b.id === result.block.id);
         const nextBlock = deck[currentIdx + 1];
-        setCompletedIds(nextCompleted);
+        setCompletedByStudent((prev) => ({ ...prev, [student.id]: nextCompleted }));
         if (nextBlock) setJustUnlockedId(nextBlock.id);
       }
       return ok;
@@ -344,7 +365,10 @@ export function BlockFlip({
         wrongChoices: event.errorLog,
       });
       if (ok) {
-        setCompletedIds(event.completedBlockIds);
+        setCompletedByStudent((prev) => ({
+          ...prev,
+          [student.id]: event.completedBlockIds,
+        }));
       }
     },
     [student, deck, saveBlockSession],
@@ -392,7 +416,10 @@ export function BlockFlip({
           result?: { completedBlockIds?: string[] };
         };
         if (Array.isArray(json.result?.completedBlockIds)) {
-          setCompletedIds(json.result.completedBlockIds);
+          setCompletedByStudent((prev) => ({
+            ...prev,
+            [student.id]: json.result!.completedBlockIds!,
+          }));
         }
         setSimToast(
           `Simulated ${kind} student for ${student.firstName}. Open their profile to see it.`,
@@ -494,7 +521,7 @@ export function BlockFlip({
                 data-student-pick={item.firstName}
                 onClick={() => {
                   setStudent(item);
-                  setActiveTab("blocks");
+                  setActiveTab(initialView);
                   setSwitchError(null);
                   setSelectedForcePickId(null);
                   setAppliedNotice(null);
@@ -532,8 +559,13 @@ export function BlockFlip({
   const studentLook = nodeLook(student.id);
   const worldInventory = toWorldInventory(studentBundle.items);
 
-  const focusW = Math.min(460, viewport.width * 0.92);
-  const focusH = Math.min(620, Math.max(500, viewport.height * 0.8));
+  const isMathGame = activeBlock?.kind === "game.math";
+  const focusW = isMathGame
+    ? Math.min(920, viewport.width * 0.94)
+    : Math.min(460, viewport.width * 0.92);
+  const focusH = isMathGame
+    ? Math.min(720, Math.max(560, viewport.height * 0.88))
+    : Math.min(620, Math.max(500, viewport.height * 0.8));
   const targetBox: FlipRect = {
     left: Math.max(12, (viewport.width - focusW) / 2),
     top: Math.max(24, (viewport.height - focusH) / 2),
@@ -588,12 +620,12 @@ export function BlockFlip({
                   {doneCount} of {deck.length} done
                 </span>
               </div>
-              {activeTab === "blocks" && (
+              {(activeTab === "blocks" || activeTab === "world") && (
                 <h1
                   className="truncate text-lg font-bold leading-tight"
                   style={{ fontFamily: "var(--font-serif-display)" }}
                 >
-                  {payload.title ?? "Sunny and her sister on Station Luna"}
+                  {lessonTitle}
                 </h1>
               )}
             </div>
@@ -695,7 +727,7 @@ export function BlockFlip({
                 </button>
               </div>
             )}
-            {showSimulationControls && activeTab === "blocks" && (
+            {showSimulationControls && (activeTab === "world" || activeTab === "blocks") && (
               <div
                 className="flex flex-wrap items-center gap-1.5"
                 role="group"
@@ -782,7 +814,7 @@ export function BlockFlip({
                 ringColor: studentRingColor,
               }}
               biome={mapPackIdToBiome(studentBundle.packId)}
-              lessonTitle={payload.title ?? "Sunny and her sister on Station Luna"}
+              lessonTitle={lessonTitle}
               blocks={worldBlocks}
               completedIds={completedIds}
               inventory={worldInventory}
@@ -807,12 +839,19 @@ export function BlockFlip({
                   >
                     <div
                       data-testid="world-block-modal"
-                      className="h-[min(620px,84vh)] w-[min(460px,92vw)]"
+                      className={
+                        mosaicBlock.kind === "game.math"
+                          ? "h-[min(740px,90vh)] w-[min(920px,94vw)]"
+                          : "h-[min(620px,84vh)] w-[min(460px,92vw)]"
+                      }
                     >
                       <BlockActivityCard
+                        key={`${student.id}:${mosaicBlock.id}`}
                         block={mosaicBlock}
                         index={stopIndex}
                         done={completedIds.includes(mosaicBlock.id)}
+                        studentId={student.id}
+                        token={token}
                         burstDelayMs={0}
                         onClose={onClose}
                         onSubmit={async (result) => {
@@ -906,8 +945,13 @@ export function BlockFlip({
                   }`}
                 >
                   <div className="flex w-full items-center justify-between">
-                    <span className="text-[10px] font-black uppercase tracking-[0.16em]">
-                      {face.kicker}
+                    <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.16em]">
+                      <span>{face.kicker}</span>
+                      {block.standardCode && (
+                        <span className="rounded-full bg-black/15 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider">
+                          {block.standardCode}
+                        </span>
+                      )}
                     </span>
                     <span
                       style={{ background: face.ink, color: face.bg }}
@@ -1021,9 +1065,13 @@ export function BlockFlip({
 
                 {/* Back Face (interactive activity card) */}
                 <BlockActivityCard
+                  key={`${student.id}:${activeBlock.id}`}
                   block={activeBlock}
                   index={activeIndex}
                   done={completedIds.includes(activeBlock.id)}
+                  studentId={student.id}
+                  token={token}
+                  mountGame={flipOpen}
                   flipBackface={true}
                   onClose={closeFlip}
                   onSubmit={handleFlipSubmit}
@@ -1043,7 +1091,7 @@ export function BlockFlip({
             if (flipTimerRef.current) window.clearTimeout(flipTimerRef.current);
             if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
             setStudent(picked);
-            setActiveTab((cur) => (cur === "inventory" ? "blocks" : cur));
+            setActiveTab((cur) => (cur === "inventory" ? initialView : cur));
             setFlip(null);
             setSwitchError(null);
             setSimToast(null);

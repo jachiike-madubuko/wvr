@@ -37,6 +37,7 @@ test("renders 2-column Space mosaic with 3D flip activation, lazy hook iframe, a
   ).toHaveCount(0);
 
   await page.locator('[data-student-pick="Maya"]').click();
+  await page.getByTestId("student-tab-blocks").click();
   await expect(page.getByTestId("mosaic-grid")).toBeVisible();
   await expect(page.getByTestId("deck-progress")).toContainText("0 of 11 done");
 
@@ -185,21 +186,58 @@ test("renders 2-column Space mosaic with 3D flip activation, lazy hook iframe, a
   await expect(page.getByTestId("deck-progress")).toContainText("2 of 11 done");
   await expect(page.getByTestId("block-modal")).toHaveCount(0);
 
-  // 3. Flip open Art DrawPad and complete
+  // 3. Flip open Art Paint-Bucket block, test fill/undo/keyboard/completion gate, and save
   await artTile.click();
   await expect(page.getByTestId("block-modal")).toHaveAttribute(
     "data-flip-phase",
     "open",
   );
-  const canvas = page.getByTestId("drawpad-canvas");
-  await canvas.waitFor({ state: "visible" });
-  await page.waitForTimeout(550);
-  const box = await canvas.boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.move(box!.x + 40, box!.y + 40);
-  await page.mouse.down();
-  await page.mouse.move(box!.x + 140, box!.y + 90, { steps: 6 });
-  await page.mouse.up();
+  await expect(page.getByTestId("art-svg-canvas")).toBeVisible();
+  const artCompleteBtn = page.getByTestId("block-complete-btn");
+  await expect(artCompleteBtn).toBeDisabled();
+
+  await page.getByTestId("swatch-signal-blue").click();
+  await page.getByTestId("art-region-red_planet").dispatchEvent("click");
+  await expect(page.getByTestId("art-region-red_planet")).toHaveAttribute(
+    "fill",
+    "#3d6cff",
+  );
+
+  await page.getByTestId("art-undo-btn").click();
+  await expect(page.getByTestId("art-region-red_planet")).toHaveAttribute(
+    "fill",
+    "#fffdf8",
+  );
+
+  const dome = page.getByTestId("art-region-station_dome");
+  await dome.focus();
+  await page.keyboard.press("Enter");
+  await expect(dome).toHaveAttribute("fill", "#3d6cff");
+  await expect(dome).toBeFocused();
+
+  await page.getByTestId("swatch-signal-mint").click();
+  const lunarRegionIds = [
+    "earth_far",
+    "red_planet",
+    "planet_crater_1",
+    "planet_crater_2",
+    "moon_ground",
+    "solar_panel_left",
+    "solar_panel_right",
+    "station_module",
+    "station_dome",
+    "station_window",
+    "airlock_door",
+    "antenna_dish",
+  ];
+  for (const id of lunarRegionIds.slice(0, -1)) {
+    await page.getByTestId(`art-region-${id}`).dispatchEvent("click");
+  }
+  await expect(artCompleteBtn).toBeDisabled();
+  await page
+    .getByTestId(`art-region-${lunarRegionIds[lunarRegionIds.length - 1]}`)
+    .dispatchEvent("click");
+  await expect(artCompleteBtn).toBeEnabled();
 
   const artSave = page.waitForResponse(
     (r) =>
@@ -207,7 +245,7 @@ test("renders 2-column Space mosaic with 3D flip activation, lazy hook iframe, a
       r.url().includes("/session") &&
       r.request().method() === "POST",
   );
-  await page.getByTestId("block-complete-btn").click();
+  await artCompleteBtn.click();
   expect((await artSave).status()).toBe(200);
   await expect(page.getByTestId("deck-progress")).toContainText("3 of 11 done");
   await expect(page.getByTestId("block-modal")).toHaveCount(0);
@@ -296,6 +334,7 @@ test("counts multiple attempts on a block and flags >= highAttempts as a struggl
 
     await page.goto("/s/demo-space-lesson", { waitUntil: "domcontentloaded" });
     await page.locator('[data-student-pick="Cosmo"]').click();
+    await page.getByTestId("student-tab-blocks").click();
 
     await page.locator('[data-block-id="ela"]').click();
     await expect(page.getByTestId("block-modal")).toHaveAttribute("data-flip-phase", "open");
@@ -348,6 +387,7 @@ test("opens student-switch-modal on Switch, dismisses on Escape without teardown
   await page.goto("/s/demo-space-lesson", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("roster-picker")).toBeVisible();
   await page.locator('[data-student-pick="Maya"]').click();
+  await page.getByTestId("student-tab-blocks").click();
 
   await expect(page.getByTestId("mosaic-grid")).toBeVisible();
   await expect(page.locator("header")).toContainText("Maya");
@@ -399,8 +439,6 @@ test("embeds 3D World tab under header with lazy video hook, live Trophy Bag gea
   try {
     await page.goto("/s/demo-space-lesson", { waitUntil: "domcontentloaded" });
     await page.locator('[data-student-pick="Cosmo"]').click();
-    await expect(page.getByTestId("mosaic-grid")).toBeVisible();
-
     await page.getByTestId("student-tab-world").click();
     const worldStage = page.getByTestId("student-world-stage");
     await expect(worldStage).toBeVisible();
@@ -468,6 +506,83 @@ test("embeds 3D World tab under header with lazy video hook, live Trophy Bag gea
     // Switch back to 2D Blocks view
     await page.getByTestId("student-tab-blocks").click();
     await expect(page.getByTestId("mosaic-grid")).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await request.post("/api/demo", {
+      data: { action: "reset", profile: "sales_walkthrough" },
+    });
+  }
+});
+
+test("embeds Space & Animals PixiJS 2.OA.A.1 math games for Cosmo vs Pulsar and runs 90s Tour pill", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+
+  try {
+    await request.post("/api/demo", {
+      data: { action: "reset", profile: "sales_walkthrough" },
+    });
+
+    // 1. Tour pill starts collapsed on /, auto-expands on /?tour=1, and links to Beat 2 (Cosmo)
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("demo-tour-toggle")).toBeVisible();
+    await expect(page.getByTestId("demo-tour-card")).toHaveCount(0);
+
+    await page.goto("/?tour=1", { waitUntil: "domcontentloaded" });
+    const tourCard = page.getByTestId("demo-tour-card");
+    await expect(tourCard).toBeVisible();
+    await expect(tourCard).toHaveAttribute("data-ready", "true");
+    await page.getByTestId("demo-tour-cosmo").click();
+    await expect(page).toHaveURL(/\/s\/demo-space-lesson\?student=/);
+    await expect(page.locator("header")).toContainText("Station Luna");
+
+    // 2. Real Space PixiJS Math game (2.OA.A.1) mounts lazily in 2D Blocks and cleans up on Escape
+    await page.getByTestId("student-tab-blocks").click();
+    await expect(page.getByTestId("mosaic-grid")).toBeVisible();
+    await expect(page.getByTestId("stack-math-host")).toHaveCount(0);
+    await page.locator('[data-block-id="math"]').click();
+    await expect(page.getByTestId("block-modal")).toHaveAttribute("data-flip-phase", "open");
+    await expect(page.getByTestId("block-standard-code")).toContainText("2.OA.A.1");
+    await expect(page.getByTestId("stack-math-host")).toHaveAttribute(
+      "data-game-slug",
+      "station-luna-math",
+    );
+    await expect(page.locator('[data-testid="stack-math-host"] canvas')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("block-modal")).toHaveCount(0);
+    await expect(page.getByTestId("stack-math-host")).toHaveCount(0);
+
+    // 3. Switch via tour pill to Pulsar (Animals) -> adapts lesson title & loads Clover Meadow PixiJS game
+    await page.getByTestId("demo-tour-pulsar").click();
+    await expect(page.locator("header")).toContainText("Clover Meadow Trail");
+    await page.getByTestId("student-tab-blocks").click();
+    await page.locator('[data-block-id="math"]').click();
+    await expect(page.getByTestId("block-modal")).toHaveAttribute("data-flip-phase", "open");
+    await expect(page.getByTestId("block-standard-code")).toContainText("2.OA.A.1");
+    await expect(page.getByTestId("block-modal")).toContainText("dewdrops");
+    await expect(page.getByTestId("stack-math-host")).toHaveAttribute(
+      "data-game-slug",
+      "clover-meadow-math",
+    );
+    await expect(page.locator('[data-testid="stack-math-host"] canvas')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("block-modal")).toHaveCount(0);
+
+    // 4. Jump to Beat 3 (Nebula flagged struggle) and verify tour dismiss persists
+    await page.getByTestId("demo-tour-beat-3").click();
+    await expect(page).toHaveURL(/\/students\/.+\?alert=/);
+    await expect(page.getByTestId("flagged-alert-banner")).toBeVisible();
+
+    await page.getByTestId("demo-tour-close").click();
+    await expect(page.getByTestId("demo-tour-card")).toHaveCount(0);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("demo-tour-toggle")).toBeVisible();
+    await expect(page.getByTestId("demo-tour-card")).toHaveCount(0);
 
     expect(pageErrors).toEqual([]);
   } finally {

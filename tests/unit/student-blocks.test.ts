@@ -13,6 +13,7 @@ import {
 } from "@/lib/lesson/space-pins";
 import { hashStudentToken } from "@/lib/security/path-tokens";
 import {
+  adaptDeckForPack,
   buildMosaicDeck,
   buildSessionPayload,
   isBlockUnlocked,
@@ -31,7 +32,8 @@ import {
 
 test("block library defines 4 roles and 21 sub-types across 6 types", () => {
   expect(Object.keys(FACE)).toEqual(["start", "try", "check", "next"]);
-  expect(B).toHaveLength(21);
+  expect(B).toHaveLength(22);
+  expect(byId("image.fill").sub).toBe("Paint bucket");
   expect(new Set(B.map((b) => b.type))).toEqual(
     new Set(["text", "image", "video", "audio", "pbl", "game"]),
   );
@@ -60,10 +62,39 @@ test("spacePins and spaceFlipBlocks define the 5 demo blocks in sketch order", (
     "planet",
     "window",
   ]);
-  expect(flipBlocks[3]?.kind).toBe("placeholder");
-  expect(flipBlocks[3]?.cta).toBe("Later");
+  expect(flipBlocks[2]?.kind).toBe("image.fill");
+  expect(flipBlocks[2]?.standardCode).toBe("2.G.A.3");
+  expect(flipBlocks[3]?.kind).toBe("game.math");
+  expect(flipBlocks[3]?.standardCode).toBe("2.OA.A.1");
+  expect(flipBlocks[3]?.gameSlug).toBe("station-luna-math");
+  expect(flipBlocks.some((b) => b.kind === "placeholder")).toBe(false);
   expect(flipBlocks[4]?.kind).toBe("riddle");
   expect(flipBlocks[4]?.role).toBe("try");
+});
+
+test("adaptDeckForPack adapts titles, prompts, and riddles while keeping locked standards identical", () => {
+  const base = buildMosaicDeck({ packId: "pack_space" });
+  const space = adaptDeckForPack(base, "pack_space");
+  const animals = adaptDeckForPack(base, "pack_animals");
+
+  expect(space.lessonTitle).toBe("Sunny and her sister on Station Luna");
+  expect(animals.lessonTitle).toBe("Clover Meadow Trail");
+  expect(space.blocks.slice(0, 5).map((b) => b.standardCode)).toEqual([
+    "RL.2.1",
+    "RF.2.3",
+    "2.G.A.3",
+    "2.OA.A.1",
+    "2-PS1-1",
+  ]);
+  expect(animals.blocks.slice(0, 5).map((b) => b.standardCode)).toEqual(
+    space.blocks.slice(0, 5).map((b) => b.standardCode),
+  );
+  expect(animals.blocks[0]?.storyFrames?.length).toBeGreaterThan(0);
+  expect(animals.blocks[0]?.videoSrc).toBeUndefined();
+  expect(animals.blocks[3]?.title).not.toBe(space.blocks[3]?.title);
+  expect(space.blocks[3]?.gameSlug).toBe("station-luna-math");
+  expect(animals.blocks[3]?.gameSlug).toBe("clover-meadow-math");
+  expect(animals.blocks[4]?.riddle?.answer).toBe("dew");
 });
 
 test("buildMosaicDeck connects 5 demo blocks with continuous lesson list and sequential locks", () => {

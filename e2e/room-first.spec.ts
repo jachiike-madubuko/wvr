@@ -154,12 +154,13 @@ test("enforces strict 500ms hover delay before showing student popover", async (
   await expect(profileLink).toBeVisible();
   await expect(blocksLink).toBeVisible();
 
-  // Clicking View current blocks lands directly on Maya's blocks view (skips roster-picker)
+  // Clicking View current blocks lands directly on Maya's student view (skips roster-picker)
   await blocksLink.click();
   await expect(page).toHaveURL(`/s/demo-space-lesson?student=${mayaId}`);
   await expect(page.getByTestId("roster-picker")).toHaveCount(0);
-  await expect(page.getByTestId("mosaic-grid")).toBeVisible();
   await expect(page.locator("header")).toContainText("Maya");
+  await page.getByTestId("student-tab-blocks").click();
+  await expect(page.getByTestId("mosaic-grid")).toBeVisible();
 });
 
 test("clicking or pressing Enter on a Galaxy group title opens a group-level pacing breakdown and dismisses cleanly", async ({

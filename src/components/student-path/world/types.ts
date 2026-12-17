@@ -12,11 +12,13 @@ export type WorldBlockKind =
   | "video.story"
   | "image.draw"
   | "image.art"
+  | "image.fill"
   | "riddle"
   | "pbl.manipulative"
   | "text.read"
   | "text.write"
   | "game.brain"
+  | "game.math"
   | "placeholder";
 
 export interface ProblemChoice {
@@ -52,6 +54,7 @@ export interface WorldBlock {
   clues?: string[];
   target?: number;
   riddle?: { clues: string[]; answer: string };
+  gameSlug?: "station-luna-math" | "clover-meadow-math";
   demo?: boolean;
 }
 

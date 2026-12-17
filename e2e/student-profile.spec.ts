@@ -179,8 +179,9 @@ test("clicking View Current Blocks opens Maya's blocks directly without roster-p
 
   await expect(page).toHaveURL(`/s/demo-space-lesson?student=${mayaId}`);
   await expect(page.getByTestId("roster-picker")).toHaveCount(0);
-  await expect(page.getByTestId("mosaic-grid")).toBeVisible();
   await expect(page.locator("header")).toContainText("Maya");
+  await page.getByTestId("student-tab-blocks").click();
+  await expect(page.getByTestId("mosaic-grid")).toBeVisible();
 });
 
 test("renders clean not-found fallback for unknown student UUID", async ({ page }) => {

@@ -1,0 +1,13 @@
+{
+  "slug": "station-luna-math",
+  "title": "CCSS 2.OA.A.1 · Station Luna Math (Space)",
+  "layers": {
+    "world": "station-luna",
+    "grade": "g2-3",
+    "standard": "ccss-2.OA.A.1"
+  },
+  "overrides": {
+    "learner": { "readAloud": "off" },
+    "standard": {}
+  }
+}

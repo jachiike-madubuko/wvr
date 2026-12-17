@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { DemoTourPill } from "@/components/demo/DemoTourPill";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,7 +11,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className="bg-[#05070e] text-[#f6f1ea] antialiased">{children}</body>
+      <body className="bg-[#05070e] text-[#f6f1ea] antialiased">
+        {children}
+        <Suspense fallback={null}>
+          <DemoTourPill />
+        </Suspense>
+      </body>
     </html>
   );
 }

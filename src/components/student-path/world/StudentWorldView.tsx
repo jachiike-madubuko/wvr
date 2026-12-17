@@ -209,12 +209,13 @@ export function StudentWorldView({
   const allCompleted = blocks.length > 0 && completedIds.length >= blocks.length;
   const completedSet = useMemo(() => new Set(completedIds), [completedIds]);
 
-  const prevStudentIdRef = useRef<string>(student.id);
+  const prevContextRef = useRef<string>(`${student.id}:${biome}`);
 
-  // Reset active stop & close transient modals cleanly when switching students on a shared tablet
+  // Reset active stop & close transient modals cleanly when switching students or biomes
   useEffect(() => {
-    if (prevStudentIdRef.current !== student.id) {
-      prevStudentIdRef.current = student.id;
+    const nextContext = `${student.id}:${biome}`;
+    if (prevContextRef.current !== nextContext) {
+      prevContextRef.current = nextContext;
       const nextStop = getActiveStopIndex(completedIds, blocks);
       setParkedStopIndex(nextStop);
       setTargetStopIndex(nextStop);
@@ -223,7 +224,7 @@ export function StudentWorldView({
       setIsInventoryOpen(false);
       setToastState(null);
     }
-  }, [student.id, completedIds, blocks]);
+  }, [student.id, biome, completedIds, blocks]);
 
   // Keep parked stop aligned when grade changes or progress resets
   useEffect(() => {

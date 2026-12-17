@@ -1,3 +1,5 @@
+import { mapPackIdToBiome } from "@/components/student-path/world/biomes";
+import { composeLessonDeck } from "@/components/student-path/world/fixtures";
 import {
   sanitizeBlockMs,
   sanitizeCompletedBlockIds,
@@ -106,6 +108,43 @@ export function buildMosaicDeck(payload: RawPathPayload): MosaicBlock[] {
       subject: "science",
     });
   });
+}
+
+export function adaptDeckForPack(
+  deck: readonly MosaicBlock[],
+  packId?: string,
+  fallbackTitle = "Sunny and her sister on Station Luna",
+): { lessonTitle: string; blocks: MosaicBlock[] } {
+  const biome = mapPackIdToBiome(packId);
+  if (biome === "space") {
+    return { lessonTitle: fallbackTitle, blocks: [...deck] };
+  }
+  const composed = composeLessonDeck("2", biome);
+  const byStopId = new Map(composed.blocks.map((b) => [b.id, b]));
+
+  const blocks = deck.map((block) => {
+    const skin = byStopId.get(block.id);
+    if (!skin) return block;
+    return {
+      ...block,
+      title: skin.title,
+      instr: skin.instr,
+      cta: skin.cta,
+      standardCode: skin.standardCode ?? block.standardCode,
+      dur: skin.dur ?? block.dur,
+      videoId: skin.videoSrc ? (skin.videoId ?? null) : null,
+      videoSrc: skin.videoSrc,
+      storyFrames: skin.storyFrames,
+      choices: block.kind === "text.question" && skin.choices ? skin.choices : block.choices,
+      gameSlug: skin.gameSlug ?? block.gameSlug,
+      riddle:
+        block.kind === "riddle" && skin.expectedAnswer
+          ? { clues: skin.clues ?? [], answer: skin.expectedAnswer }
+          : block.riddle,
+    };
+  });
+
+  return { lessonTitle: composed.lessonTitle, blocks };
 }
 
 export function isBlockUnlocked(

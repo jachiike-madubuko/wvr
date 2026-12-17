@@ -14,6 +14,8 @@ export type SpacePinKind =
   | "video.story"
   | "text.question"
   | "image.draw"
+  | "image.fill"
+  | "game.math"
   | "placeholder"
   | "riddle";
 
@@ -31,10 +33,14 @@ export type SpacePin = {
 export type FlipBlock = BlockEntry & {
   kind: string;
   subject: SpacePinSubject;
+  standardCode?: string;
   videoId?: string | null;
   videoSrc?: string;
+  storyFrames?: { atSec: number; caption: string }[];
+  riddle?: { clues: string[]; answer: string };
   choices?: { id: string; text: string; ok?: boolean }[];
   passage?: string[];
+  gameSlug?: "station-luna-math" | "clover-meadow-math";
   demo?: boolean;
   continuation?: boolean;
 };
@@ -65,7 +71,7 @@ export function spacePins(): SpacePin[] {
     {
       id: "art",
       subject: "art",
-      kind: "image.draw",
+      kind: "image.fill",
       title: "Art",
       videoId: null,
       gameUrl: null,
@@ -75,11 +81,11 @@ export function spacePins(): SpacePin[] {
     {
       id: "math",
       subject: "math",
-      kind: "placeholder",
+      kind: "game.math",
       title: "Math",
       videoId: null,
       gameUrl: null,
-      placeholder: true,
+      placeholder: false,
       blockId: null,
     },
     {
@@ -103,6 +109,7 @@ export function spaceFlipBlocks(): FlipBlock[] {
         ...byId("video.story"),
         id: pin.id,
         subject: pin.subject,
+        standardCode: "RL.2.1",
         title: pin.title,
         kind: pin.kind,
         videoId: pin.videoId,
@@ -112,11 +119,12 @@ export function spaceFlipBlocks(): FlipBlock[] {
         demo: true,
       };
     }
-    if (pin.kind === "text.question") {
+    if (pin.id === "ela") {
       return {
         ...byId("text.question"),
         id: pin.id,
         subject: pin.subject,
+        standardCode: "RF.2.3",
         title: pin.title,
         kind: pin.kind,
         instr: "Sunny looked out at the blue planet. Which word is a sight word?",
@@ -129,11 +137,24 @@ export function spaceFlipBlocks(): FlipBlock[] {
         demo: true,
       };
     }
+    if (pin.kind === "image.fill") {
+      return {
+        ...byId("image.fill"),
+        id: pin.id,
+        subject: pin.subject,
+        standardCode: "2.G.A.3",
+        title: pin.title,
+        kind: pin.kind,
+        h: 190,
+        demo: true,
+      };
+    }
     if (pin.kind === "image.draw") {
       return {
         ...byId("image.draw"),
         id: pin.id,
         subject: pin.subject,
+        standardCode: "2.G.A.3",
         title: pin.title,
         kind: pin.kind,
         h: 190,
@@ -146,6 +167,7 @@ export function spaceFlipBlocks(): FlipBlock[] {
         id: pin.id,
         role: "try",
         subject: pin.subject,
+        standardCode: "2-PS1-1",
         title: pin.title,
         kind: pin.kind,
         instr: RIDDLE.text,
@@ -155,16 +177,17 @@ export function spaceFlipBlocks(): FlipBlock[] {
       };
     }
     return {
+      ...byId("game.brain"),
       id: pin.id,
-      type: "game",
-      sub: "Game",
       role: "try",
       subject: pin.subject,
-      title: pin.title,
-      instr: "The math game is not uploaded yet.",
-      cta: "Later",
-      h: 168,
-      kind: "placeholder",
+      standardCode: "2.OA.A.1",
+      title: "Station Luna Math",
+      kind: "game.math",
+      instr: "Help Bolt deliver fuel cells and clear moon dust on Station Luna.",
+      gameSlug: "station-luna-math",
+      cta: "Finish & save mission",
+      h: 178,
       demo: true,
     };
   });

@@ -8,7 +8,10 @@ import {
   nextAttemptState,
   type MosaicBlock,
 } from "@/lib/student-path/deck";
+import { LUNAR_STATION_SCHEMA } from "@/lib/art/schemas/lunar-station";
 import { DrawPad } from "./DrawPad";
+import { PaintBucketBlock } from "./PaintBucketBlock";
+import { StackMathGame } from "./StackMathGame";
 
 const BRAIN_PAIRS: [string, string][] = [
   ["10", "5 + 5"],
@@ -36,6 +39,9 @@ export function BlockActivityCard({
   block,
   index,
   done,
+  studentId,
+  token,
+  mountGame = true,
   flipBackface = false,
   burstDelayMs = 550,
   onClose,
@@ -44,6 +50,9 @@ export function BlockActivityCard({
   block: MosaicBlock;
   index: number;
   done: boolean;
+  studentId?: string;
+  token?: string;
+  mountGame?: boolean;
   flipBackface?: boolean;
   burstDelayMs?: number;
   onClose: () => void;
@@ -55,6 +64,8 @@ export function BlockActivityCard({
 
   const [watched, setWatched] = useState(0);
   const [strokes, setStrokes] = useState(0);
+  const [fillData, setFillData] = useState<Record<string, string>>({});
+  const [filled, setFilled] = useState(false);
   const [pickedChoice, setPickedChoice] = useState<string | null>(null);
   const [attemptState, setAttemptState] = useState<{
     attempts: number;
@@ -69,6 +80,7 @@ export function BlockActivityCard({
   const [writeBody, setWriteBody] = useState("");
   const [matchedPairs, setMatchedPairs] = useState<number[]>([]);
   const [firstTile, setFirstTile] = useState<string | null>(null);
+  const [gameBlockDone, setGameBlockDone] = useState(false);
   const [saving, setSaving] = useState(false);
   const [burst, setBurst] = useState(false);
 
@@ -76,6 +88,8 @@ export function BlockActivityCard({
     openedAtRef.current = Date.now();
     setWatched(0);
     setStrokes(0);
+    setFillData({});
+    setFilled(false);
     setPickedChoice(null);
     setAttemptState({ attempts: 0, wrongChoices: [] });
     setRiddleFeedback(null);
@@ -87,6 +101,7 @@ export function BlockActivityCard({
     setWriteBody("");
     setMatchedPairs([]);
     setFirstTile(null);
+    setGameBlockDone(false);
     setSaving(false);
     setBurst(false);
   }, [block.id]);
@@ -109,6 +124,9 @@ export function BlockActivityCard({
     if (block.kind === "image.draw" || block.kind === "image.art") {
       return strokes >= 1;
     }
+    if (block.kind === "image.fill") {
+      return filled;
+    }
     if (block.kind === "text.question") return pickedChoice !== null;
     if (block.kind === "riddle") return riddleGuess.trim().length > 0;
     if (block.kind === "placeholder") return true;
@@ -116,6 +134,7 @@ export function BlockActivityCard({
     if (block.kind === "text.read") return readDepth >= 0.9;
     if (block.kind === "text.write") return wordCount(writeBody) >= 15;
     if (block.kind === "game.brain") return matchedPairs.length >= 3;
+    if (block.kind === "game.math") return gameBlockDone || attemptState.attempts >= 1;
     return true;
   })();
 
@@ -186,8 +205,16 @@ export function BlockActivityCard({
       }
     >
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-black uppercase tracking-[0.16em]">
-          {flipFace.kicker}
+        <span className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.16em]">
+          <span>{flipFace.kicker}</span>
+          {block.standardCode && (
+            <span
+              data-testid="block-standard-code"
+              className="rounded-full bg-black/15 px-2 py-0.5 text-[10px] font-extrabold tracking-wider"
+            >
+              {block.standardCode}
+            </span>
+          )}
         </span>
         <span className="flex items-center gap-2.5">
           <span
@@ -281,6 +308,17 @@ export function BlockActivityCard({
 
         {(block.kind === "image.draw" || block.kind === "image.art") && (
           <DrawPad prompt={block.instr} onStrokeChange={setStrokes} />
+        )}
+
+        {block.kind === "image.fill" && (
+          <PaintBucketBlock
+            schema={LUNAR_STATION_SCHEMA}
+            initialFills={fillData}
+            onFillsChange={(fills, isDone) => {
+              setFillData(fills);
+              setFilled(isDone);
+            }}
+          />
         )}
 
         {block.kind === "text.question" && block.choices && (
@@ -540,6 +578,34 @@ export function BlockActivityCard({
                 }),
               )}
             </div>
+          </div>
+        )}
+        {block.kind === "game.math" && (
+          <div className="flex flex-col gap-2">
+            {mountGame ? (
+              <StackMathGame
+                slug={block.gameSlug ?? "station-luna-math"}
+                studentId={studentId ?? "demo-student"}
+                token={token}
+                title={block.title}
+                onProgressEvent={(ev) => {
+                  if (ev.type === "answer") {
+                    recordAttempt(ev.misconceptionId ?? null, Boolean(ev.correct));
+                  } else if (ev.type === "block-done") {
+                    setGameBlockDone(true);
+                  }
+                }}
+              />
+            ) : (
+              <div className="flex aspect-video w-full items-center justify-center rounded-xl bg-[#070b1f] text-xs font-bold text-slate-200">
+                Opening {block.title}...
+              </div>
+            )}
+            {!canComplete && (
+              <p className="m-0 text-center text-[11px] font-semibold opacity-75">
+                Play a round to unlock Finish &amp; save
+              </p>
+            )}
           </div>
         )}
       </div>
