@@ -1049,6 +1049,7 @@ const RPC_ALLOWLIST = new Set([
   "get_student_switch_requests",
   "submit_student_switch_request",
   "submit_forced_switch_pick",
+  "get_student_builder_directives",
 ]);
 
 await check("no unlisted security definer function is executable by weavr_app", async () => {
@@ -1314,6 +1315,117 @@ await check("student_wheel_scores enforces teacher-only RLS, 1-5 checks, at-leas
       [STUDENT_A, TEACHER_A],
       "row-level security",
     );
+  });
+});
+
+await check("builder_directives enforces RLS, max-2 active overlap, and student capability RPC safety", async () => {
+  const DIR_1 = "11111111-aaaa-4aaa-8aaa-111111111101";
+  const DIR_2 = "11111111-aaaa-4aaa-8aaa-111111111102";
+  const DIR_3 = "11111111-aaaa-4aaa-8aaa-111111111103";
+  const DIR_SCHED = "11111111-aaaa-4aaa-8aaa-111111111104";
+  const SCAN_ID = "11111111-bbbb-4bbb-8bbb-111111111101";
+  const TOKEN_HASH = "d".repeat(64);
+  const TOKEN_ID = "11111111-cccc-4ccc-8ccc-111111111101";
+
+  await db.query(
+    `insert into public.pii_scans (id, teacher_id, verdict, rule_id, scanned_text_sha256, scanner_version)
+     values ($1, $2, 'pass', null, $3, 'pii.v1')
+     on conflict (id) do nothing`,
+    [SCAN_ID, TEACHER_A, SHA_PASS],
+  );
+
+  await db.query(
+    `insert into public.student_path_tokens (id, token_hash, calendar_block_id, variation_id, payload, expires_at)
+     values ($1, $2, $3, 'var_builder_test', '{}'::jsonb, now() + interval '7 days')
+     on conflict (token_hash) do nothing`,
+    [TOKEN_ID, TOKEN_HASH, LESSON_A],
+  );
+
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query(
+      `insert into public.builder_directives (
+         id, class_id, teacher_id, preset_id, title, summary, start_date, end_date,
+         status, priority, blend_intensity, modality_tilt, target_subjects, target_pack_ids, pii_scan_id
+       ) values
+         ($1, $3, $4, 'solar_eclipse', 'Total Solar Eclipse', 'Eclipse theme', current_date, current_date + 4,
+          'active', 1, 'balanced', 'balanced', array['math','science'], array['pack_space','pack_animals'], $5),
+         ($2, $3, $4, 'black_history_month', 'Black History Month', 'BHM theme', current_date, current_date + 4,
+          'active', 2, 'subtle', 'story_rich', array['ela'], array['pack_space','pack_music'], $5)`,
+      [DIR_1, DIR_2, CLASS_A, TEACHER_A, SCAN_ID],
+    );
+
+    // 3rd overlapping active directive must fail
+    await refuses(
+      db,
+      `insert into public.builder_directives (
+         id, class_id, teacher_id, title, start_date, end_date,
+         status, priority, blend_intensity, modality_tilt, target_subjects, target_pack_ids, pii_scan_id
+       ) values (
+         $1, $2, $3, 'Third Active Theme', current_date, current_date + 2,
+         'active', 1, 'balanced', 'balanced', array['math'], array['pack_space'], $4
+       )`,
+      [DIR_3, CLASS_A, TEACHER_A, SCAN_ID],
+      "max 2 active overlapping themes",
+    );
+
+    // Scheduled directive in the same date window is allowed
+    await db.query(
+      `insert into public.builder_directives (
+         id, class_id, teacher_id, preset_id, title, start_date, end_date,
+         status, priority, blend_intensity, modality_tilt, target_subjects, target_pack_ids, pii_scan_id
+       ) values (
+         $1, $2, $3, 'alabama_heritage', 'Alabama Heritage & Rocket City', current_date, current_date + 4,
+         'scheduled', 1, 'balanced', 'hands_on', array['math','art'], array['pack_space'], $4
+       )`,
+      [DIR_SCHED, CLASS_A, TEACHER_A, SCAN_ID],
+    );
+  });
+
+  // Teacher B isolation
+  await asTeacher(db, TEACHER_B, async () => {
+    const n = (
+      await db.query("select count(*)::int as n from public.builder_directives where class_id = $1", [CLASS_A])
+    ).rows[0].n;
+    if (n !== 0) throw new Error(`teacher B saw ${n} builder_directives row(s)`);
+    await refuses(
+      db,
+      `insert into public.builder_directives (
+         id, class_id, teacher_id, title, start_date, end_date,
+         status, target_subjects, target_pack_ids
+       ) values ($1, $2, $3, 'Hijack', current_date, current_date, 'active', array['math'], array['pack_space'])`,
+      [DIR_3, CLASS_A, TEACHER_B],
+      "class_id must belong to teacher_id|row-level security",
+    );
+  });
+
+  // Anon access: direct table denied/empty, capability RPC returns only active non-PII fields
+  await asAnonApp(db, async () => {
+    const directCount = (await db.query("select count(*)::int as n from public.builder_directives")).rows[0].n;
+    if (directCount !== 0) throw new Error(`anon saw ${directCount} builder_directives row(s)`);
+
+    const rpc = (
+      await db.query("select public.get_student_builder_directives($1) as directives", [TOKEN_HASH])
+    ).rows[0].directives;
+    if (!Array.isArray(rpc) || rpc.length !== 2) {
+      throw new Error(`expected 2 active directives from RPC, got ${JSON.stringify(rpc)}`);
+    }
+    for (const item of rpc) {
+      if ("teacher_id" in item || "teacherId" in item || "class_id" in item || "classId" in item || "pii_scan_id" in item) {
+        throw new Error(`RPC leaked internal column: ${JSON.stringify(Object.keys(item))}`);
+      }
+    }
+
+    const badRpc = (
+      await db.query("select public.get_student_builder_directives('not-a-hash') as directives")
+    ).rows[0].directives;
+    if (!Array.isArray(badRpc) || badRpc.length !== 0) {
+      throw new Error(`invalid hash should return [], got ${JSON.stringify(badRpc)}`);
+    }
+  });
+
+  // Clean up test directives
+  await asTeacher(db, TEACHER_A, async () => {
+    await db.query("delete from public.builder_directives where id = any($1::uuid[])", [[DIR_1, DIR_2, DIR_SCHED]]);
   });
 });
 

@@ -1,4 +1,5 @@
 import type { StudentAlert } from "@/domain/alerts/rules";
+import type { BuilderDirective } from "@/domain/builder/types";
 import type { PaceBand, PaceCalendarBlock, PacePin, PaceSession } from "@/domain/pace/pace";
 import type { EquippedLoadout } from "@/lib/collectibles/catalog";
 import type { PackId, SwitchRequest, SwitchTimelineEntry } from "@/lib/switch-requests/model";
@@ -61,6 +62,7 @@ export type RoomSnapshot = {
   blocks: RoomCalendarBlock[];
   sessions: PaceSession[];
   switchTimeline?: SwitchTimelineEntry[];
+  builderDirectives?: BuilderDirective[];
 };
 
 export type MoveStudentPayload = {

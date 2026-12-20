@@ -116,6 +116,7 @@ export function DemoTourPill() {
       <div className="flex flex-col gap-1.5">
         <Link
           href="/"
+          prefetch={false}
           data-testid="demo-tour-beat-1"
           className={`rounded-xl border px-2.5 py-1.5 transition-colors ${beat === 1 ? "border-[#58b6fa] bg-[#58b6fa]/15" : "border-white/10 bg-white/[0.03] hover:bg-white/10"}`}
         >
@@ -130,6 +131,7 @@ export function DemoTourPill() {
           <div className="mt-1 flex gap-1.5">
             <Link
               href={cosmoHref}
+              prefetch={false}
               data-testid="demo-tour-cosmo"
               className="rounded-full bg-[#38bdf8]/20 px-2 py-0.5 text-[10px] font-bold text-[#7dd3fc] hover:bg-[#38bdf8]/35"
             >
@@ -137,6 +139,7 @@ export function DemoTourPill() {
             </Link>
             <Link
               href={pulsarHref}
+              prefetch={false}
               data-testid="demo-tour-pulsar"
               className="rounded-full bg-[#48e29a]/20 px-2 py-0.5 text-[10px] font-bold text-[#6ee7b7] hover:bg-[#48e29a]/35"
             >
@@ -146,6 +149,7 @@ export function DemoTourPill() {
         </div>
         <Link
           href={nebulaHref}
+          prefetch={false}
           data-testid="demo-tour-beat-3"
           className={`rounded-xl border px-2.5 py-1.5 transition-colors ${beat === 3 ? "border-[#58b6fa] bg-[#58b6fa]/15" : "border-white/10 bg-white/[0.03] hover:bg-white/10"}`}
         >

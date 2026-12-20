@@ -33,11 +33,11 @@ export function DemoControlDrawer({
 }: {
   room: RoomSnapshot;
   open: boolean;
-  face: "galaxy" | "calendar";
+  face: "galaxy" | "calendar" | "builder";
   creditMultiplier: number;
   onClose: () => void;
   onRoomUpdated: (room: RoomSnapshot) => void;
-  onFaceChange: (face: "galaxy" | "calendar") => void;
+  onFaceChange: (face: "galaxy" | "calendar" | "builder") => void;
   onCreditMultiplierChange: (val: number) => void;
 }) {
   const [busy, setBusy] = useState(false);

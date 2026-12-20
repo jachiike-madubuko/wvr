@@ -1,4 +1,5 @@
 import { evaluateStudent } from "@/domain/alerts/rules";
+import { listBuilderDirectivesForClass } from "@/lib/builder/data";
 import { isStruggleEvent } from "@/domain/config/weaver-config";
 import { recommendedBlockMs } from "@/domain/pace/block-dwell";
 import {
@@ -525,6 +526,7 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
       students.map((s) => [s.id, s.firstName]),
     );
     const switchTimeline = buildSwitchTimeline(allSwitchRows, firstNameByStudentId);
+    const builderDirectives = await listBuilderDirectivesForClass(client, cls.id);
 
     return {
       classId: cls.id,
@@ -539,6 +541,7 @@ export async function getRoomSnapshot(): Promise<RoomSnapshot> {
       blocks,
       sessions,
       switchTimeline,
+      builderDirectives,
     };
   });
 }

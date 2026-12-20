@@ -11,6 +11,8 @@ import {
   type MouseEvent,
 } from "react";
 import { StudentAvatarHalo } from "@/components/avatars/StudentAvatar";
+import type { BuilderDirective } from "@/domain/builder/types";
+import { applyBuilderDirectivesToDeck } from "@/domain/builder/weave";
 import { nodeLook } from "@/lib/avatars/look";
 import { FACE } from "@/lib/blocks/library";
 import { loadoutFromCollectibles } from "@/lib/collectibles/catalog";
@@ -82,6 +84,7 @@ export function BlockFlip({
   initialView = "world",
   initialCollectiblesByStudent,
   initialSwitchRequestsByStudent,
+  builderDirectives,
   simulationEnabled = false,
   demoStudentIds,
 }: {
@@ -93,6 +96,7 @@ export function BlockFlip({
   initialView?: "world" | "blocks";
   initialCollectiblesByStudent?: Record<string, StudentCollectiblesBundle>;
   initialSwitchRequestsByStudent?: Record<string, StudentSwitchState>;
+  builderDirectives?: BuilderDirective[];
   simulationEnabled?: boolean;
   demoStudentIds?: string[];
 }) {
@@ -115,15 +119,19 @@ export function BlockFlip({
     [student, completedByStudent],
   );
   const currentPackId = student ? collectiblesByStudent[student.id]?.packId : undefined;
-  const { lessonTitle, blocks: deck } = useMemo(
-    () =>
-      adaptDeckForPack(
-        baseDeck,
-        currentPackId,
-        payload.title ?? "Sunny and her sister on Station Luna",
-      ),
-    [baseDeck, currentPackId, payload.title],
-  );
+  const { lessonTitle, blocks: deck, activeThemes } = useMemo(() => {
+    const adapted = adaptDeckForPack(
+      baseDeck,
+      currentPackId,
+      payload.title ?? "Sunny and her sister on Station Luna",
+    );
+    return applyBuilderDirectivesToDeck({
+      deck: adapted.blocks,
+      lessonTitle: adapted.lessonTitle,
+      packId: (currentPackId as PackId | undefined) ?? (payload.packId as PackId | undefined) ?? "pack_space",
+      directives: builderDirectives ?? [],
+    });
+  }, [baseDeck, currentPackId, payload.title, payload.packId, builderDirectives]);
   const worldBlocks = useMemo(() => toWorldBlocks(deck.slice(0, 5)), [deck]);
   const [switchRequestsByStudent, setSwitchRequestsByStudent] = useState<
     Record<string, StudentSwitchState>
@@ -749,6 +757,18 @@ export function BlockFlip({
                 ))}
               </div>
             )}
+            {activeThemes.length > 0 && (
+              <span
+                data-testid="student-active-theme"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-200"
+              >
+                <span
+                  className="inline-block h-2 w-2 rounded-full"
+                  style={{ background: activeThemes[0]!.accentColor }}
+                />
+                <span>{activeThemes[0]!.title}</span>
+              </span>
+            )}
             {token === "demo-space-lesson" && (
               <Link
                 href="/"
@@ -918,6 +938,8 @@ export function BlockFlip({
                   data-tile-height={tileHeight}
                   data-locked={unlocked ? "false" : "true"}
                   data-done={done ? "true" : "false"}
+                  data-builder-steered={block.steeredBy ? "true" : undefined}
+                  data-builder-spotlight={block.steeredBy?.injected ? "true" : undefined}
                   onClick={(e) => openTile(block, unlocked, done, e)}
                   style={{
                     gridColumn: wide ? "1 / -1" : undefined,
@@ -950,6 +972,11 @@ export function BlockFlip({
                       {block.standardCode && (
                         <span className="rounded-full bg-black/15 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider">
                           {block.standardCode}
+                        </span>
+                      )}
+                      {block.steeredBy?.injected && (
+                        <span className="rounded-full bg-black/20 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider">
+                          Spotlight
                         </span>
                       )}
                     </span>

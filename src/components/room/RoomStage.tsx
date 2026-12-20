@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { MAX_ACTIVE_BUILDER_DIRECTIVES } from "@/domain/builder/types";
 import { weaverConfig } from "@/domain/config/weaver-config";
 import type { RoomSnapshot } from "@/lib/room/types";
 import {
   buildSwitchTimeline,
   interestForPack,
 } from "@/lib/switch-requests/model";
+import { BuilderStudio } from "./builder/BuilderStudio";
 import { CalendarGrid } from "./CalendarGrid";
 import { DemoControlDrawer } from "./DemoControlDrawer";
 import { GalaxyHome } from "./GalaxyHome";
@@ -14,7 +16,9 @@ import { ForceSwitchModal, SwitchApprovalModal } from "./SwitchApprovalModal";
 
 export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
   const [room, setRoom] = useState<RoomSnapshot>(initialRoom);
-  const [face, setFace] = useState<"galaxy" | "calendar">("galaxy");
+  const [face, setFace] = useState<"galaxy" | "calendar" | "builder">("galaxy");
+  const [lastFlipFace, setLastFlipFace] = useState<"galaxy" | "calendar">("galaxy");
+  const [selectedDirectiveId, setSelectedDirectiveId] = useState<string | null>(null);
   const [conflictMsg, setConflictMsg] = useState<string | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const [creditMultiplier, setCreditMultiplier] = useState(1);
@@ -47,8 +51,17 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
         return;
       }
       const k = e.key.toLowerCase();
-      if (k === "g") setFace("galaxy");
-      if (k === "c") setFace("calendar");
+      if (k === "g") {
+        setLastFlipFace("galaxy");
+        setFace("galaxy");
+      }
+      if (k === "c") {
+        setLastFlipFace("calendar");
+        setFace("calendar");
+      }
+      if (k === "b") {
+        setFace("builder");
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -253,7 +266,10 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
             type="button"
             data-testid="tab-galaxy"
             aria-pressed={face === "galaxy"}
-            onClick={() => setFace("galaxy")}
+            onClick={() => {
+              setLastFlipFace("galaxy");
+              setFace("galaxy");
+            }}
             className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
               face === "galaxy" ? "bg-white text-black" : "text-[#8892b0]"
             }`}
@@ -264,12 +280,38 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
             type="button"
             data-testid="tab-calendar"
             aria-pressed={face === "calendar"}
-            onClick={() => setFace("calendar")}
+            onClick={() => {
+              setLastFlipFace("calendar");
+              setFace("calendar");
+            }}
             className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
               face === "calendar" ? "bg-white text-black" : "text-[#8892b0]"
             }`}
           >
             Calendar C
+          </button>
+          <button
+            type="button"
+            data-testid="tab-builder"
+            aria-pressed={face === "builder"}
+            onClick={() => setFace("builder")}
+            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+              face === "builder" ? "bg-white text-black" : "text-[#8892b0]"
+            }`}
+          >
+            <span>Builder B</span>
+            {(room.builderDirectives?.filter((d) => d.status === "active").length ?? 0) > 0 && (
+              <span
+                className={`rounded-full px-1.5 py-0 text-[10px] font-bold ${
+                  face === "builder"
+                    ? "bg-black/15 text-black"
+                    : "bg-white/10 text-[#cbd5e1]"
+                }`}
+              >
+                {room.builderDirectives?.filter((d) => d.status === "active").length}/
+                {MAX_ACTIVE_BUILDER_DIRECTIVES}
+              </span>
+            )}
           </button>
         </nav>
 
@@ -298,7 +340,12 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
         creditMultiplier={creditMultiplier}
         onClose={() => setDemoOpen(false)}
         onRoomUpdated={setRoom}
-        onFaceChange={setFace}
+        onFaceChange={(nextFace) => {
+          if (nextFace === "galaxy" || nextFace === "calendar") {
+            setLastFlipFace(nextFace);
+          }
+          setFace(nextFace);
+        }}
         onCreditMultiplierChange={setCreditMultiplier}
       />
 
@@ -318,43 +365,67 @@ export function RoomStage({ initialRoom }: { initialRoom: RoomSnapshot }) {
         </div>
       )}
 
-      <main
-        id="room-stage"
-        data-testid="room-flip-scene"
-        data-face={face}
-        className="wv-flip-scene"
-      >
-        <div className="wv-flip-card">
-          <div
-            className="wv-flip-face wv-flip-face--front"
-            aria-hidden={face !== "galaxy"}
-          >
-            <GalaxyHome
-              packs={room.packs}
-              students={room.students}
-              switchTimeline={room.switchTimeline ?? []}
-              paused={face !== "galaxy"}
-              switchModalOpen={Boolean(openSwitchStudent || forceStudent)}
-              onMoveStudent={handleMoveStudent}
-              onOpenSwitchRequest={(stu) => setOpenSwitchStudentId(stu.id)}
-              onOpenForceSwitch={(stu) => setForceStudentId(stu.id)}
-            />
-          </div>
+      {face === "builder" ? (
+        <main
+          id="room-stage"
+          data-testid="builder-studio"
+          className="min-h-[calc(100dvh-56px)]"
+        >
+          <BuilderStudio
+            directives={room.builderDirectives ?? []}
+            packs={room.packs}
+            students={room.students}
+            selectedDirectiveId={selectedDirectiveId}
+            onSelectDirectiveId={setSelectedDirectiveId}
+            onDirectivesChanged={(next) =>
+              setRoom((cur) => ({ ...cur, builderDirectives: next }))
+            }
+          />
+        </main>
+      ) : (
+        <main
+          id="room-stage"
+          data-testid="room-flip-scene"
+          data-face={lastFlipFace}
+          className="wv-flip-scene"
+        >
+          <div className="wv-flip-card">
+            <div
+              className="wv-flip-face wv-flip-face--front"
+              aria-hidden={face !== "galaxy"}
+            >
+              <GalaxyHome
+                packs={room.packs}
+                students={room.students}
+                switchTimeline={room.switchTimeline ?? []}
+                paused={face !== "galaxy"}
+                switchModalOpen={Boolean(openSwitchStudent || forceStudent)}
+                onMoveStudent={handleMoveStudent}
+                onOpenSwitchRequest={(stu) => setOpenSwitchStudentId(stu.id)}
+                onOpenForceSwitch={(stu) => setForceStudentId(stu.id)}
+              />
+            </div>
 
-          <div
-            className="wv-flip-face wv-flip-face--back"
-            aria-hidden={face !== "calendar"}
-          >
-            <CalendarGrid
-              students={room.students}
-              blocks={room.blocks}
-              sessions={room.sessions}
-              creditMultiplier={creditMultiplier}
-              active={face === "calendar"}
-            />
+            <div
+              className="wv-flip-face wv-flip-face--back"
+              aria-hidden={face !== "calendar"}
+            >
+              <CalendarGrid
+                students={room.students}
+                blocks={room.blocks}
+                sessions={room.sessions}
+                builderDirectives={room.builderDirectives ?? []}
+                creditMultiplier={creditMultiplier}
+                active={face === "calendar"}
+                onOpenBuilderDirective={(directiveId) => {
+                  setSelectedDirectiveId(directiveId);
+                  setFace("builder");
+                }}
+              />
+            </div>
           </div>
-        </div>
-      </main>
+        </main>
+      )}
 
       <SwitchApprovalModal
         open={Boolean(openSwitchStudent?.switchRequest)}

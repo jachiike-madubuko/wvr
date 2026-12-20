@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { WavyStackBar } from "@/components/charts/WavyStackBar";
+import type { BuilderDirective } from "@/domain/builder/types";
 import { dayPace, pacePercents, type PaceSession } from "@/domain/pace/pace";
 import {
   addDays,
@@ -20,14 +21,18 @@ export function CalendarGrid({
   students,
   blocks,
   sessions,
+  builderDirectives = [],
   creditMultiplier = 1,
   active = true,
+  onOpenBuilderDirective,
 }: {
   students: RoomStudent[];
   blocks: RoomCalendarBlock[];
   sessions: PaceSession[];
+  builderDirectives?: BuilderDirective[];
   creditMultiplier?: number;
   active?: boolean;
+  onOpenBuilderDirective?: (directiveId: string) => void;
 }) {
   const today = isoDate(new Date());
   const defaultAnchor =
@@ -174,6 +179,9 @@ export function CalendarGrid({
               const dayLesson = blocks.find(
                 (b) => b.kind === "lesson" && b.startDate <= iso && iso <= b.endDate,
               );
+              const dayThemes = builderDirectives.filter(
+                (d) => d.status !== "paused" && d.startDate <= iso && iso <= d.endDate,
+              );
 
               return (
                 <div
@@ -200,6 +208,27 @@ export function CalendarGrid({
                   {dayLesson && (
                     <div className="truncate text-[11px] font-semibold text-[#cbd5e1]">
                       {dayLesson.title}
+                    </div>
+                  )}
+
+                  {dayThemes.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {dayThemes.slice(0, 2).map((theme) => (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          data-testid="calendar-theme-ribbon"
+                          data-directive-id={theme.id}
+                          onClick={() => onOpenBuilderDirective?.(theme.id)}
+                          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-[#f6f1ea] hover:border-[#58b6fa]"
+                        >
+                          <span
+                            className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{ background: theme.accentColor }}
+                          />
+                          <span className="truncate">{theme.title}</span>
+                        </button>
+                      ))}
                     </div>
                   )}
 

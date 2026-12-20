@@ -159,6 +159,52 @@ export function scanForPii(text: string): PiiVerdict {
   return PASS;
 }
 
+const HARD_BUILDER_RULES = RULES.filter((r) => r.id !== "person_name");
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Builder-specific PII gate: enforces all hard PII rules (emails, SSNs, phones,
+ * salutations, roster/gradebook terms) and blocks `<RosterFirstName> <LastName>`,
+ * while allowing seasonal/regional topics and historical figures.
+ */
+export function scanBuilderInputForPii(
+  text: string,
+  rosterFirstNames: readonly string[] = [],
+): PiiVerdict {
+  for (const rule of HARD_BUILDER_RULES) {
+    const excerpt = rule.find(text);
+    if (excerpt !== null) {
+      return {
+        verdict: "block",
+        ruleId: rule.id,
+        excerpt,
+        message: rule.message,
+      };
+    }
+  }
+
+  for (const rawName of rosterFirstNames) {
+    const first = rawName.trim();
+    if (first.length < 2) continue;
+    const re = new RegExp(`\\b${escapeRegExp(first)}\\s+[A-Z][a-z]{2,20}\\b`);
+    const match = re.exec(text);
+    if (match) {
+      return {
+        verdict: "block",
+        ruleId: "student_full_name",
+        excerpt: match[0],
+        message:
+          "That looks like a student's full name. Keep Builder themes class-wide without student names.",
+      };
+    }
+  }
+
+  return PASS;
+}
+
 /** Teacher-edited packet copy before approve persist. Fail closed on last-name/email/SSN hits. */
 export function scanVariationSetCopy(set: ScannableVariationSet): PiiVerdict {
   const chunks = [

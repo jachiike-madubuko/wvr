@@ -102,6 +102,8 @@ export const DEMO_IDS = {
   piiScan: uuidv5("weaver:pii_scan:space-standards-v1"),
   recipe: uuidv5("weaver:recipe:space-fractions-core-v1"),
   variationSetSpace: uuidv5("weaver:variation_set:space-fractions-v1"),
+  builderEclipse: uuidv5("weaver:builder_directive:demo-eclipse-v1"),
+  builderAlabama: uuidv5("weaver:builder_directive:demo-alabama-v1"),
   unitBlock: uuidv5("weaver:calendar_block:unit:space-mission"),
   lessonPrev: uuidv5("weaver:calendar_block:lesson:space-warmup"),
   lessonToday: uuidv5("weaver:calendar_block:lesson:space-happy-path"),
@@ -725,6 +727,10 @@ export async function clearDemoData(
     `DELETE FROM public.student_path_tokens
       WHERE is_demo = true
         AND calendar_block_id IN (SELECT id FROM public.calendar_blocks WHERE class_id = $1)`,
+    [classId],
+  );
+  await client.query(
+    `DELETE FROM public.builder_directives WHERE class_id = $1 AND is_demo = true`,
     [classId],
   );
   await client.query(
@@ -1367,6 +1373,71 @@ export async function seedDemoProfile(
         flatCollectibles.map((c) => c.equipped),
         flatCollectibles.map((c) => c.milestoneId),
         flatCollectibles.map((c) => c.recallNote),
+      ],
+    );
+  }
+
+  // Seed Builder directives for sales_walkthrough (1 active balanced + 1 scheduled next week)
+  await client.query(
+    `DELETE FROM public.builder_directives WHERE class_id = $1 AND is_demo = true`,
+    [classId],
+  );
+  if (profile === "sales_walkthrough") {
+    await client.query(
+      `INSERT INTO public.builder_directives (
+         id, class_id, teacher_id, preset_id, title, summary, key_facts, vocab,
+         accent_color, start_date, end_date, status, priority,
+         blend_intensity, modality_tilt, target_subjects, target_pack_ids,
+         pack_overrides, pii_scan_id, is_demo
+       ) VALUES
+         (
+           $1, $3, $4, 'solar_eclipse', 'Total Solar Eclipse',
+           'Connect the upcoming solar eclipse to shadows, light fractions, and midday wildlife shifts across all 6 interest groups.',
+           array['The Moon blocks 100% of the Sun at totality', 'Tree leaves project tiny crescent shadows', 'Daytime temperatures drop briefly'],
+           array['totality', 'corona', 'umbra'],
+           '#a78bfa',
+           least(current_date - 1, date_trunc('week', current_date)::date),
+           greatest(current_date + 4, (date_trunc('week', current_date)::date + 4)),
+           'active', 1, 'balanced', 'balanced',
+           array['math', 'ela', 'science', 'art'],
+           array['pack_space', 'pack_cooking', 'pack_video_games', 'pack_music', 'pack_fashion', 'pack_animals'],
+           '{}'::jsonb, $5, true
+         ),
+         (
+           $2, $3, $4, 'alabama_heritage', 'Alabama Heritage & Rocket City',
+           'Ground math, reading, science, and art in Alabama landmarks: Huntsville Rocket City, Muscle Shoals, Gee''s Bend quilts, and Mobile Bay.',
+           array['Huntsville, Alabama built and tested Saturn V rockets', 'Gee''s Bend quilters turn fabric into bold geometry', 'Muscle Shoals studios shaped American music'],
+           array['propulsion', 'quilt', 'estuary'],
+           '#38bdf8',
+           (date_trunc('week', current_date)::date + 7),
+           (date_trunc('week', current_date)::date + 11),
+           'scheduled', 1, 'balanced', 'hands_on',
+           array['math', 'ela', 'science', 'social_studies', 'art'],
+           array['pack_space', 'pack_cooking', 'pack_video_games', 'pack_music', 'pack_fashion', 'pack_animals'],
+           '{}'::jsonb, $5, true
+         )
+       ON CONFLICT (id) DO UPDATE
+         SET preset_id = excluded.preset_id,
+             title = excluded.title,
+             summary = excluded.summary,
+             key_facts = excluded.key_facts,
+             vocab = excluded.vocab,
+             accent_color = excluded.accent_color,
+             start_date = excluded.start_date,
+             end_date = excluded.end_date,
+             status = excluded.status,
+             blend_intensity = excluded.blend_intensity,
+             modality_tilt = excluded.modality_tilt,
+             target_subjects = excluded.target_subjects,
+             target_pack_ids = excluded.target_pack_ids,
+             pack_overrides = excluded.pack_overrides,
+             is_demo = true`,
+      [
+        DEMO_IDS.builderEclipse,
+        DEMO_IDS.builderAlabama,
+        classId,
+        teacherId,
+        DEMO_IDS.piiScan,
       ],
     );
   }

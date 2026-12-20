@@ -47,6 +47,7 @@ export default async function StudentPathPage({
       initialView={initialView}
       initialCollectiblesByStudent={data.collectiblesByStudent}
       initialSwitchRequestsByStudent={data.switchRequestsByStudent}
+      builderDirectives={data.builderDirectives}
       simulationEnabled={simContext.enabled}
       demoStudentIds={simContext.demoStudentIds}
     />
