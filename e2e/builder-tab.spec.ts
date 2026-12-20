@@ -28,7 +28,6 @@ test("Builder Tab steers interest groups, enforces PII gate, persists, and propa
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
   try {
-    // Ensure deterministic sales_walkthrough baseline (seeds Total Solar Eclipse active + Alabama scheduled)
     await request.post("/api/demo", {
       data: { action: "switch", profile: "sales_walkthrough" },
     });
@@ -49,10 +48,11 @@ test("Builder Tab steers interest groups, enforces PII gate, persists, and propa
       "Total Solar Eclipse",
     );
 
-    // 2. PII gate blocks roster full name / email client-side and server-side
+    // 2. Silent PII guard: hidden when clean, blocks email/roster name client-side & server-side
+    await expect(page.getByTestId("builder-pii-warning")).toHaveCount(0);
     await page.getByTestId("builder-summary-input").fill("Email test@school.edu");
-    await expect(page.getByTestId("builder-pii-badge")).toContainText("PII Blocked");
-    await expect(page.getByTestId("builder-publish-btn")).toBeDisabled();
+    await expect(page.getByTestId("builder-pii-warning")).toBeVisible();
+    await expect(page.getByTestId("builder-apply-btn")).toBeDisabled();
 
     const piiRes = await request.post("/api/room/builder", {
       data: {
@@ -75,51 +75,42 @@ test("Builder Tab steers interest groups, enforces PII gate, persists, and propa
     });
     expect(piiRes.status()).toBe(422);
 
-    // 3. Switch to Alabama Heritage & Rocket City, dial Spotlight + Hands-On, edit Space hook, preview sim, publish
+    // 3. Pick Alabama Heritage & Rocket City + Spotlight, verify unified preview across groups
     await page.getByTestId("builder-preset-alabama_heritage").click();
-    await expect(page.getByTestId("builder-pii-badge")).toContainText("PII Clear");
+    await expect(page.getByTestId("builder-pii-warning")).toHaveCount(0);
     await page.getByTestId("builder-intensity-spotlight").click();
-    await page.getByTestId("builder-tilt-hands_on").click();
 
-    // Check 6-group matrix updated
-    await expect(page.getByTestId("builder-matrix-card-pack_space")).toContainText(
-      "Huntsville",
-    );
-    await expect(page.getByTestId("builder-matrix-card-pack_music")).toContainText(
-      "Muscle Shoals",
-    );
+    await expect(page.getByTestId("builder-preview")).toContainText("Huntsville");
+    await page.getByTestId("preview-pack-pack_music").click();
+    await expect(page.getByTestId("builder-preview")).toContainText("Muscle Shoals");
+    await page.getByTestId("preview-pack-pack_space").click();
 
-    // Inspect & tweak Space hook
-    await page.getByTestId("inspect-pack-btn-pack_space").click();
-    await expect(page.getByTestId("builder-inspector")).toBeVisible();
+    // 4. Click Hook tile and edit wording inline
+    await page.getByTestId("preview-tile-hook").click();
     await page.getByTestId("edit-block-btn-hook").click();
     await page
       .getByTestId("edit-block-title-hook")
       .fill("Rocket City Huntsville Launch");
     await page.getByTestId("edit-block-btn-hook").click();
-
-    // Switch to Simulated Student Deck
-    await page.getByTestId("builder-view-sim").click();
-    await expect(page.getByTestId("builder-student-sim")).toContainText(
+    await expect(page.getByTestId("preview-tile-hook")).toContainText(
       "Rocket City Huntsville Launch",
     );
 
-    // Publish to Postgres
+    // 5. Apply via single primary CTA & verify persistence on reload
     const savePromise = page.waitForResponse(
       (r) => r.url().includes("/api/room/builder/") && r.request().method() === "PATCH",
     );
-    await page.getByTestId("builder-publish-btn").click();
+    await page.getByTestId("builder-apply-btn").click();
     expect((await savePromise).status()).toBe(200);
-    await expect(page.getByTestId("builder-toast")).toContainText("Published");
+    await expect(page.getByTestId("builder-toast")).toContainText("Alabama Heritage");
 
-    // 4. Reload and verify persistence
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByTestId("tab-builder").click();
     await expect(page.getByTestId("builder-title-input")).toHaveValue(
       "Alabama Heritage & Rocket City",
     );
 
-    // 5. Verify live propagation onto /s/demo-space-lesson for Maya (pack_space)
+    // 6. Verify live propagation onto /s/demo-space-lesson for Maya (pack_space)
     await page.goto("/s/demo-space-lesson", { waitUntil: "domcontentloaded" });
     await page.locator('[data-student-pick="Maya"]').click();
     await page.getByTestId("student-tab-blocks").click();
@@ -140,7 +131,6 @@ test("Builder Tab steers interest groups, enforces PII gate, persists, and propa
 
     expect(pageErrors).toEqual([]);
   } finally {
-    // Restore clean sales_walkthrough baseline for subsequent E2E specs
     await request.post("/api/demo", {
       data: { action: "switch", profile: "sales_walkthrough" },
     });

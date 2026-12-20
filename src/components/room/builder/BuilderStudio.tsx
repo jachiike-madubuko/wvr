@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { BUILDER_PRESETS, getBuilderPreset } from "@/domain/builder/presets";
+import { BUILDER_PRESETS } from "@/domain/builder/presets";
 import {
   BUILDER_SUBJECTS,
   CANONICAL_PACK_IDS,
@@ -12,7 +12,6 @@ import {
   type BuilderDirectiveInput,
   type BuilderSubject,
   type DirectiveStatus,
-  type ModalityTilt,
 } from "@/domain/builder/types";
 import { buildAllPackPreviews } from "@/domain/builder/weave";
 import { addDays, isoDate, mondayOf } from "@/lib/room/dates";
@@ -20,9 +19,7 @@ import { PACK_COLORS, type RoomPack, type RoomStudent } from "@/lib/room/types";
 import { scanBuilderInputForPii } from "@/lib/security/pii";
 import { adaptDeckForPack, buildMosaicDeck } from "@/lib/student-path/deck";
 import type { PackId } from "@/lib/switch-requests/model";
-import { GroupDeckInspector } from "./GroupDeckInspector";
-import { GroupMatrixPreview } from "./GroupMatrixPreview";
-import { StudentDeckSimulator } from "./StudentDeckSimulator";
+import { BuilderPreview } from "./BuilderPreview";
 
 const SUBJECT_LABELS: Record<BuilderSubject, string> = {
   math: "Math",
@@ -32,31 +29,44 @@ const SUBJECT_LABELS: Record<BuilderSubject, string> = {
   art: "Art",
 };
 
+const STRENGTH_OPTIONS: ReadonlyArray<{
+  id: BlendIntensity;
+  label: string;
+  hint: string;
+}> = [
+  { id: "subtle", label: "Light", hint: "Weaves into the opening hook only." },
+  { id: "balanced", label: "Balanced", hint: "Weaves across lesson stops." },
+  { id: "spotlight", label: "Spotlight +1", hint: "Adds a dedicated theme activity." },
+];
+
 function makeBlankDraft(canActivate: boolean): BuilderDirective {
   const mon = mondayOf(isoDate(new Date()));
   const fri = addDays(mon, 4);
-  const bhm = BUILDER_PRESETS[0]!;
+  const first = BUILDER_PRESETS[0]!;
   return {
     id: `draft_${Date.now()}`,
-    presetId: bhm.id,
-    title: bhm.label,
-    summary: bhm.defaultSummary,
-    keyFacts: [...bhm.defaultKeyFacts],
-    vocab: [...bhm.defaultVocab],
-    accentColor: bhm.accentColor,
+    presetId: first.id,
+    title: first.label,
+    summary: "",
+    keyFacts: [...first.defaultKeyFacts],
+    vocab: [...first.defaultVocab],
+    accentColor: first.accentColor,
     startDate: mon,
     endDate: fri,
     status: canActivate ? "active" : "scheduled",
     priority: 1,
     blendIntensity: "balanced",
     modalityTilt: "balanced",
-    targetSubjects: [...bhm.defaultSubjects],
+    targetSubjects: [...first.defaultSubjects],
     targetPackIds: [...CANONICAL_PACK_IDS],
     packOverrides: {},
   };
 }
 
-function toPayloadInput(d: BuilderDirective, statusOverride?: DirectiveStatus): BuilderDirectiveInput {
+function toPayloadInput(
+  d: BuilderDirective,
+  statusOverride?: DirectiveStatus,
+): BuilderDirectiveInput {
   return {
     presetId: d.presetId,
     title: d.title,
@@ -69,7 +79,7 @@ function toPayloadInput(d: BuilderDirective, statusOverride?: DirectiveStatus): 
     status: statusOverride ?? d.status,
     priority: d.priority,
     blendIntensity: d.blendIntensity,
-    modalityTilt: d.modalityTilt,
+    modalityTilt: "balanced",
     targetSubjects: d.targetSubjects,
     targetPackIds: d.targetPackIds,
     packOverrides: d.packOverrides,
@@ -92,9 +102,9 @@ export function BuilderStudio({
   onDirectivesChanged: (next: BuilderDirective[]) => void;
 }) {
   const [draft, setDraft] = useState<BuilderDirective | null>(null);
-  const [subView, setSubView] = useState<"matrix" | "inspect" | "sim">("matrix");
   const [selectedPackId, setSelectedPackId] = useState<PackId>("pack_space");
-  const [chipInput, setChipInput] = useState("");
+  const [showCustomDates, setShowCustomDates] = useState(false);
+  const [showFineTune, setShowFineTune] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -104,7 +114,6 @@ export function BuilderStudio({
     [directives],
   );
 
-  // Sync draft when selectedDirectiveId or incoming directives change
   useEffect(() => {
     if (draft?.id.startsWith("draft_") && selectedDirectiveId === draft.id) {
       return;
@@ -137,12 +146,7 @@ export function BuilderStudio({
 
   const piiVerdict = useMemo(() => {
     if (!draft) return { verdict: "pass" as const };
-    const chunks = [
-      draft.title,
-      draft.summary,
-      ...draft.keyFacts,
-      ...draft.vocab,
-    ];
+    const chunks = [draft.title, draft.summary];
     for (const ov of Object.values(draft.packOverrides)) {
       if (!ov?.blockEdits) continue;
       for (const edit of Object.values(ov.blockEdits)) {
@@ -150,7 +154,10 @@ export function BuilderStudio({
         if (edit.instr) chunks.push(edit.instr);
       }
     }
-    return scanBuilderInputForPii(chunks.filter(Boolean).join("\n"), studentFirstNames);
+    return scanBuilderInputForPii(
+      chunks.filter(Boolean).join("\n"),
+      studentFirstNames,
+    );
   }, [draft, studentFirstNames]);
 
   const previewDirectives = useMemo(() => {
@@ -177,10 +184,41 @@ export function BuilderStudio({
     [previewDirectives, baseDeckForPack],
   );
 
-  const persistDirective = async (
-    targetStatus?: DirectiveStatus,
-    label = "Saved",
-  ) => {
+  const today = isoDate(new Date());
+  const thisMon = mondayOf(today);
+  const thisFri = addDays(thisMon, 4);
+  const nextMon = addDays(thisMon, 7);
+  const nextFri = addDays(nextMon, 4);
+  const monthStart = isoDate(
+    new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  );
+  const monthEnd = isoDate(
+    new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0),
+  );
+
+  const activeWindowKind = draft
+    ? draft.startDate === thisMon && draft.endDate === thisFri
+      ? "this_week"
+      : draft.startDate === nextMon && draft.endDate === nextFri
+        ? "next_week"
+        : draft.startDate === monthStart && draft.endDate === monthEnd
+          ? "month"
+          : "custom"
+    : "this_week";
+
+  const isFutureSchedule = Boolean(
+    draft && draft.startDate > today && draft.status !== "active",
+  );
+  const primaryStatus: DirectiveStatus = isFutureSchedule ? "scheduled" : "active";
+  const primaryLabel = busy
+    ? "Applying..."
+    : isFutureSchedule
+      ? "Schedule theme"
+      : draft && !draft.id.startsWith("draft_") && draft.status === "active"
+        ? "Save changes"
+        : "Apply to this week";
+
+  const handleApply = async () => {
     if (!draft || busy) return;
     if (piiVerdict.verdict === "block") {
       setErrorMsg(piiVerdict.message);
@@ -192,7 +230,7 @@ export function BuilderStudio({
     setToast(null);
 
     const isNew = draft.id.startsWith("draft_");
-    const payload = toPayloadInput(draft, targetStatus);
+    const payload = toPayloadInput(draft, primaryStatus);
 
     try {
       const res = await fetch(
@@ -206,14 +244,13 @@ export function BuilderStudio({
         },
       );
       const data = (await res.json()) as {
-        ok?: boolean;
         directive?: BuilderDirective;
         message?: string;
         error?: string;
       };
 
       if (!res.ok || !data.directive) {
-        setErrorMsg(data.message ?? data.error ?? "Failed to save Builder theme.");
+        setErrorMsg(data.message ?? data.error ?? "Could not save theme.");
         return;
       }
 
@@ -224,27 +261,31 @@ export function BuilderStudio({
       onDirectivesChanged(nextList);
       onSelectDirectiveId(saved.id);
       setDraft(structuredClone(saved));
-      setToast(`${label}: "${saved.title}" (${saved.status})`);
+      setToast(
+        saved.status === "scheduled"
+          ? `Scheduled "${saved.title}" for ${saved.startDate}.`
+          : `Applied "${saved.title}" to student decks.`,
+      );
     } catch {
-      setErrorMsg("Network error while saving Builder theme.");
+      setErrorMsg("Network error while saving theme.");
     } finally {
       setBusy(false);
     }
   };
 
-  const handleToggleExistingStatus = async (item: BuilderDirective) => {
-    if (busy) return;
-    if (item.id.startsWith("draft_")) return;
-    const nextStatus: DirectiveStatus = item.status === "active" ? "paused" : "active";
+  const handleToggleStatus = async () => {
+    if (!draft || busy || draft.id.startsWith("draft_")) return;
+    const nextStatus: DirectiveStatus =
+      draft.status === "active" ? "paused" : "active";
     setBusy(true);
     setErrorMsg(null);
     try {
       const res = await fetch(
-        `/api/room/builder/${encodeURIComponent(item.id)}`,
+        `/api/room/builder/${encodeURIComponent(draft.id)}`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(toPayloadInput(item, nextStatus)),
+          body: JSON.stringify(toPayloadInput(draft, nextStatus)),
         },
       );
       const data = (await res.json()) as {
@@ -253,103 +294,143 @@ export function BuilderStudio({
         error?: string;
       };
       if (!res.ok || !data.directive) {
-        setErrorMsg(data.message ?? data.error ?? "Could not update theme status.");
+        setErrorMsg(data.message ?? data.error ?? "Could not update status.");
         return;
       }
       const nextList = directives.map((d) =>
         d.id === data.directive!.id ? data.directive! : d,
       );
       onDirectivesChanged(nextList);
-      if (draft?.id === data.directive.id) {
-        setDraft(structuredClone(data.directive));
-      }
+      setDraft(structuredClone(data.directive));
     } finally {
       setBusy(false);
     }
   };
 
-  const handleDeleteDirective = async (item: BuilderDirective) => {
-    if (busy) return;
-    if (item.id.startsWith("draft_")) {
-      const fallback = directives[0] ?? null;
-      setDraft(fallback ? structuredClone(fallback) : null);
-      onSelectDirectiveId(fallback?.id ?? null);
+  const handleDelete = async () => {
+    if (!draft || busy) return;
+    if (draft.id.startsWith("draft_")) {
+      const fallback = directives[0] ?? makeBlankDraft(true);
+      setDraft(structuredClone(fallback));
+      onSelectDirectiveId(fallback.id);
       return;
     }
     setBusy(true);
     setErrorMsg(null);
     try {
       const res = await fetch(
-        `/api/room/builder/${encodeURIComponent(item.id)}`,
+        `/api/room/builder/${encodeURIComponent(draft.id)}`,
         { method: "DELETE" },
       );
       if (!res.ok) {
-        setErrorMsg("Could not delete theme.");
+        setErrorMsg("Could not remove theme.");
         return;
       }
-      const nextList = directives.filter((d) => d.id !== item.id);
+      const nextList = directives.filter((d) => d.id !== draft.id);
       onDirectivesChanged(nextList);
-      const nextSel = nextList[0] ?? null;
-      setDraft(nextSel ? structuredClone(nextSel) : makeBlankDraft(true));
-      onSelectDirectiveId(nextSel?.id ?? null);
+      const nextSel = nextList[0] ?? makeBlankDraft(true);
+      setDraft(structuredClone(nextSel));
+      onSelectDirectiveId(nextSel.id);
     } finally {
       setBusy(false);
     }
   };
 
-  const applyQuickWindow = (kind: "this_week" | "next_week" | "month") => {
-    if (!draft) return;
-    const today = new Date();
-    const mon = mondayOf(isoDate(today));
-    if (kind === "this_week") {
-      setDraft({ ...draft, startDate: mon, endDate: addDays(mon, 4) });
-    } else if (kind === "next_week") {
-      const nextMon = addDays(mon, 7);
-      setDraft({ ...draft, startDate: nextMon, endDate: addDays(nextMon, 4) });
-    } else {
-      const y = today.getFullYear();
-      const m = today.getMonth();
-      const start = isoDate(new Date(y, m, 1));
-      const end = isoDate(new Date(y, m + 1, 0));
-      setDraft({ ...draft, startDate: start, endDate: end });
-    }
-  };
-
   const savedAndDraftList = useMemo(() => {
-    if (draft?.id.startsWith("draft_")) {
-      return [draft, ...directives];
-    }
+    if (draft?.id.startsWith("draft_")) return [draft, ...directives];
     return directives;
   }, [draft, directives]);
 
+  const activeStrengthHint =
+    STRENGTH_OPTIONS.find((o) => o.id === draft?.blendIntensity)?.hint ?? "";
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-        <div>
-          <h1
-            className="text-2xl font-bold text-[#f6f1ea]"
-            style={{ fontFamily: "var(--font-serif-display)" }}
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      {/* Compact single-line top strip */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {savedAndDraftList.map((item) => {
+            const selected = draft?.id === item.id;
+            const isActive = item.status === "active";
+            return (
+              <button
+                key={item.id}
+                type="button"
+                data-testid={`builder-tray-item-${item.id}`}
+                onClick={() => {
+                  setDraft(structuredClone(item));
+                  onSelectDirectiveId(item.id);
+                  setErrorMsg(null);
+                  setToast(null);
+                }}
+                className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#58b6fa] ${
+                  selected
+                    ? "border-white/30 bg-white/10 text-[#f6f1ea]"
+                    : "border-white/10 bg-transparent text-[#9aa5c4] hover:border-white/20 hover:text-[#f6f1ea]"
+                }`}
+              >
+                <span
+                  className="inline-block h-2 w-2 rounded-full"
+                  style={{
+                    background: isActive ? item.accentColor : "transparent",
+                    border: isActive ? "none" : `1.5px solid ${item.accentColor}`,
+                  }}
+                />
+                <span className="max-w-[180px] truncate">
+                  {item.title || "Untitled"}
+                </span>
+                {item.status === "scheduled" && (
+                  <span className="text-[11px] text-[#9aa5c4]">Next wk</span>
+                )}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            data-testid="builder-new-theme-btn"
+            onClick={() => {
+              const blank = makeBlankDraft(
+                activeDirectives.length < MAX_ACTIVE_BUILDER_DIRECTIVES,
+              );
+              setDraft(blank);
+              onSelectDirectiveId(blank.id);
+              setErrorMsg(null);
+              setToast(null);
+            }}
+            className="rounded-full border border-dashed border-white/20 px-3 py-1 text-xs font-semibold text-[#cbd5e1] hover:border-white/40 hover:text-white focus-visible:outline-2 focus-visible:outline-[#58b6fa]"
           >
-            Lesson Builder Studio
-          </h1>
-          <p className="text-xs text-[#8892b0]">
-            Steer seasonal, cultural, or regional themes into each interest group while keeping core standards locked.
-          </p>
+            + New
+          </button>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <span
-            data-testid="builder-active-cap-badge"
-            className="rounded-full border border-white/15 bg-white/5 px-3 py-1 font-mono text-xs text-[#cbd5e1]"
-          >
-            Active {activeDirectives.length}/{MAX_ACTIVE_BUILDER_DIRECTIVES}
-          </span>
+        <div className="flex items-center gap-3 text-xs">
+          {draft && !draft.id.startsWith("draft_") && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleToggleStatus()}
+                className="font-medium text-[#9aa5c4] hover:text-[#f6f1ea] disabled:opacity-45"
+              >
+                {draft.status === "active" ? "Pause" : "Activate"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDelete()}
+                className="font-medium text-[#f87171] hover:text-[#fecaca] disabled:opacity-45"
+              >
+                Remove
+              </button>
+            </>
+          )}
           <Link
             href="/s/demo-space-lesson"
             data-testid="builder-open-student-link"
-            className="rounded-full border border-[#58b6fa]/40 bg-[#58b6fa]/10 px-3.5 py-1.5 text-xs font-semibold text-[#58b6fa] hover:bg-[#58b6fa]/20"
+            className="rounded-full border border-[#58b6fa]/40 bg-[#58b6fa]/10 px-3 py-1 font-semibold text-[#7dd3fc] hover:bg-[#58b6fa]/20"
           >
-            Open Live Student View ↗
+            Open student view ↗
           </Link>
         </div>
       </div>
@@ -358,14 +439,10 @@ export function BuilderStudio({
         <div
           role="status"
           data-testid="builder-toast"
-          className="mb-4 flex items-center justify-between rounded-xl border border-[#48e29a]/40 bg-[#48e29a]/10 px-4 py-2.5 text-xs text-[#a7f3d0]"
+          className="mb-5 flex items-center justify-between rounded-xl border border-[#48e29a]/40 bg-[#48e29a]/10 px-4 py-2.5 text-xs text-[#a7f3d0]"
         >
           <span>{toast}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="underline"
-          >
+          <button type="button" onClick={() => setToast(null)} className="underline">
             Dismiss
           </button>
         </div>
@@ -375,435 +452,205 @@ export function BuilderStudio({
         <div
           role="alert"
           data-testid="builder-error-banner"
-          className="mb-4 flex items-center justify-between rounded-xl border border-[#f87171]/40 bg-[#f87171]/10 px-4 py-2.5 text-xs text-[#fecaca]"
+          className="mb-5 flex items-center justify-between rounded-xl border border-[#f87171]/40 bg-[#f87171]/10 px-4 py-2.5 text-xs text-[#fecaca]"
         >
           <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMsg(null)}
-            className="underline"
-          >
+          <button type="button" onClick={() => setErrorMsg(null)} className="underline">
             Dismiss
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        {/* LEFT RAIL (~38% -> 5 cols) */}
-        <section className="space-y-4 lg:col-span-5">
-          {/* Themes Tray */}
-          <div className="rounded-2xl border border-[#232c3f] bg-[#131826] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#f6f1ea]">Themes Tray</h2>
+      {draft && (
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+          {/* LEFT PANE: Flat 15-second composer */}
+          <section className="space-y-6 lg:col-span-5">
+            {/* Topic */}
+            <div className="space-y-3">
+              <label
+                htmlFor="builder-title-input"
+                className="block text-sm font-semibold text-[#f6f1ea]"
+              >
+                What are you weaving into lessons?
+              </label>
+              <input
+                id="builder-title-input"
+                type="text"
+                data-testid="builder-title-input"
+                value={draft.title}
+                placeholder="e.g. Black History Month, Solar Eclipse, Local Field Trip"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const matchedPreset = BUILDER_PRESETS.find(
+                    (p) => p.label === val,
+                  );
+                  setDraft({
+                    ...draft,
+                    title: val,
+                    presetId: matchedPreset ? matchedPreset.id : null,
+                  });
+                }}
+                className="w-full rounded-xl border border-white/15 bg-[#0f1422] px-3.5 py-2.5 text-sm font-medium text-[#f6f1ea] placeholder-[#64748b] focus-visible:outline-2 focus-visible:outline-[#58b6fa]"
+              />
+
+              <div className="flex flex-wrap gap-1.5">
+                {BUILDER_PRESETS.map((preset) => {
+                  const selected = draft.presetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      data-testid={`builder-preset-${preset.id}`}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          presetId: preset.id,
+                          title: preset.label,
+                          summary: preset.defaultSummary,
+                          keyFacts: [...preset.defaultKeyFacts],
+                          vocab: [...preset.defaultVocab],
+                          accentColor: preset.accentColor,
+                          targetSubjects: [...preset.defaultSubjects],
+                          packOverrides: {},
+                        })
+                      }
+                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#58b6fa] ${
+                        selected
+                          ? "border-[#58b6fa] bg-[#58b6fa]/15 text-[#f6f1ea]"
+                          : "border-white/10 bg-transparent text-[#9aa5c4] hover:border-white/25 hover:text-[#f6f1ea]"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <input
+                type="text"
+                aria-label="Optional steering note"
+                data-testid="builder-summary-input"
+                value={draft.summary}
+                placeholder="Optional angle or local detail for students..."
+                onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
+                className="w-full rounded-xl border border-white/10 bg-[#0f1422]/70 px-3.5 py-2 text-xs text-[#e2e8f0] placeholder-[#64748b] focus-visible:outline-2 focus-visible:outline-[#58b6fa]"
+              />
+
+              {piiVerdict.verdict === "block" && (
+                <div
+                  role="alert"
+                  data-testid="builder-pii-warning"
+                  className="rounded-xl border border-[#f87171]/40 bg-[#f87171]/10 px-3 py-2 text-xs text-[#fecaca]"
+                >
+                  {piiVerdict.message}
+                </div>
+              )}
+            </div>
+
+            {/* Strength */}
+            <div className="space-y-2 border-t border-white/10 pt-5">
+              <div className="text-sm font-semibold text-[#f6f1ea]">
+                How strong?
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-[#0a0e1a] p-1">
+                {STRENGTH_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`builder-intensity-${opt.id}`}
+                    onClick={() => setDraft({ ...draft, blendIntensity: opt.id })}
+                    className={`rounded-lg px-2 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#58b6fa] ${
+                      draft.blendIntensity === opt.id
+                        ? "bg-white text-black"
+                        : "text-[#9aa5c4] hover:text-[#f6f1ea]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-[#9aa5c4]">{activeStrengthHint}</p>
+            </div>
+
+            {/* When */}
+            <div className="space-y-2 border-t border-white/10 pt-5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#f6f1ea]">When</span>
+                <button
+                  type="button"
+                  onClick={() => setShowCustomDates((v) => !v)}
+                  className="text-xs font-medium text-[#9aa5c4] hover:text-[#f6f1ea]"
+                >
+                  {showCustomDates ? "Hide dates" : "Custom dates"}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "this_week", label: "This week", s: thisMon, e: thisFri },
+                    { id: "next_week", label: "Next week", s: nextMon, e: nextFri },
+                    { id: "month", label: "This month", s: monthStart, e: monthEnd },
+                  ] as const
+                ).map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() =>
+                      setDraft({ ...draft, startDate: w.s, endDate: w.e })
+                    }
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#58b6fa] ${
+                      activeWindowKind === w.id
+                        ? "border-white/30 bg-white/10 text-[#f6f1ea]"
+                        : "border-white/10 text-[#9aa5c4] hover:text-[#f6f1ea]"
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                ))}
+              </div>
+
+              {showCustomDates && (
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <input
+                    type="date"
+                    aria-label="Start date"
+                    value={draft.startDate}
+                    onChange={(e) =>
+                      setDraft({ ...draft, startDate: e.target.value })
+                    }
+                    className="rounded-xl border border-white/15 bg-[#0f1422] px-2.5 py-1.5 text-xs text-[#f6f1ea]"
+                  />
+                  <input
+                    type="date"
+                    aria-label="End date"
+                    value={draft.endDate}
+                    onChange={(e) =>
+                      setDraft({ ...draft, endDate: e.target.value })
+                    }
+                    className="rounded-xl border border-white/15 bg-[#0f1422] px-2.5 py-1.5 text-xs text-[#f6f1ea]"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Collapsed Subjects & Groups disclosure */}
+            <div className="border-t border-white/10 pt-4">
               <button
                 type="button"
-                data-testid="builder-new-theme-btn"
-                onClick={() => {
-                  const blank = makeBlankDraft(
-                    activeDirectives.length < MAX_ACTIVE_BUILDER_DIRECTIVES,
-                  );
-                  setDraft(blank);
-                  onSelectDirectiveId(blank.id);
-                  setErrorMsg(null);
-                  setToast(null);
-                }}
-                className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-semibold text-[#f6f1ea] hover:bg-white/10"
+                data-testid="builder-fine-tune-toggle"
+                aria-expanded={showFineTune}
+                onClick={() => setShowFineTune((v) => !v)}
+                className="flex w-full items-center justify-between text-xs font-semibold text-[#9aa5c4] hover:text-[#f6f1ea]"
               >
-                + New Theme
+                <span>
+                  Subjects &amp; groups ({draft.targetSubjects.length} subjects ·{" "}
+                  {draft.targetPackIds.length} groups)
+                </span>
+                <span>{showFineTune ? "Hide" : "Customize"}</span>
               </button>
-            </div>
 
-            <div className="space-y-2">
-              {savedAndDraftList.map((item) => {
-                const selected = draft?.id === item.id;
-                const isDraft = item.id.startsWith("draft_");
-                return (
-                  <div
-                    key={item.id}
-                    data-testid={`builder-tray-item-${item.id}`}
-                    className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 ${
-                      selected
-                        ? "border-[#58b6fa] bg-[#58b6fa]/10"
-                        : "border-white/10 bg-[#0a0e1a]/70"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraft(structuredClone(item));
-                        onSelectDirectiveId(item.id);
-                        setErrorMsg(null);
-                      }}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ background: item.accentColor }}
-                        />
-                        <span className="truncate text-xs font-semibold text-[#f6f1ea]">
-                          {item.title || "Untitled Theme"}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 font-mono text-[11px] text-[#8892b0]">
-                        {item.startDate}..{item.endDate} · {item.blendIntensity} ·{" "}
-                        {isDraft ? "UNSAVED" : item.status.toUpperCase()}
-                      </div>
-                    </button>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {!isDraft && (
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleExistingStatus(item)}
-                          disabled={busy}
-                          className="rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[11px] font-semibold text-[#cbd5e1] hover:bg-white/10 disabled:opacity-45"
-                        >
-                          {item.status === "active" ? "Pause" : "Activate"}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Delete ${item.title}`}
-                        onClick={() => void handleDeleteDirective(item)}
-                        disabled={busy}
-                        className="rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[11px] font-semibold text-[#f87171] hover:bg-[#f87171]/15 disabled:opacity-45"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {draft && (
-            <>
-              {/* 1. Theme Source */}
-              <div className="rounded-2xl border border-[#232c3f] bg-[#131826] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-[#f6f1ea]">
-                    1. Theme Source
-                  </h3>
-                  <span className="font-mono text-[11px] text-[#8892b0]">
-                    Pre-built + Custom
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {BUILDER_PRESETS.map((preset) => {
-                    const active = draft.presetId === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        data-testid={`builder-preset-${preset.id}`}
-                        onClick={() =>
-                          setDraft({
-                            ...draft,
-                            presetId: preset.id,
-                            title: preset.label,
-                            summary: preset.defaultSummary,
-                            keyFacts: [...preset.defaultKeyFacts],
-                            vocab: [...preset.defaultVocab],
-                            accentColor: preset.accentColor,
-                            targetSubjects: [...preset.defaultSubjects],
-                            packOverrides: {},
-                          })
-                        }
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                          active
-                            ? "border-[#58b6fa] bg-[#58b6fa] text-[#05070e]"
-                            : "border-white/10 bg-[#0a0e1a] text-[#cbd5e1] hover:border-white/30"
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    data-testid="builder-preset-custom"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        presetId: null,
-                        title: "Local Community Event",
-                        summary:
-                          "Connect our local topic across all 6 student interest groups.",
-                        keyFacts: ["Local heritage & hands-on discovery"],
-                        vocab: ["community", "pattern"],
-                        accentColor: "#f59e0b",
-                        packOverrides: {},
-                      })
-                    }
-                    className={`rounded-xl border border-dashed px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      draft.presetId === null
-                        ? "border-[#58b6fa] bg-[#58b6fa] text-[#05070e]"
-                        : "border-white/20 bg-[#0a0e1a] text-[#cbd5e1] hover:border-white/40"
-                    }`}
-                  >
-                    + Custom Topic
-                  </button>
-                </div>
-              </div>
-
-              {/* 2. Steering Brief & Live PII Guard */}
-              <div className="rounded-2xl border border-[#232c3f] bg-[#131826] p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#f6f1ea]">
-                    2. Steering Brief
-                  </h3>
-                  <span
-                    data-testid="builder-pii-badge"
-                    className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
-                      piiVerdict.verdict === "pass"
-                        ? "border-[#48e29a]/40 bg-[#48e29a]/10 text-[#48e29a]"
-                        : "border-[#f87171]/50 bg-[#f87171]/15 text-[#f87171]"
-                    }`}
-                  >
-                    {piiVerdict.verdict === "pass" ? "✓ PII Clear" : "✕ PII Blocked"}
-                  </span>
-                </div>
-
-                {piiVerdict.verdict === "block" && (
-                  <div
-                    data-testid="builder-pii-warning"
-                    className="rounded-xl border border-[#f87171]/40 bg-[#f87171]/10 p-2.5 text-xs text-[#fecaca]"
-                  >
-                    {piiVerdict.message}
-                  </div>
-                )}
-
-                <label className="block text-xs font-medium text-[#cbd5e1]">
-                  Theme Title
-                  <input
-                    type="text"
-                    data-testid="builder-title-input"
-                    value={draft.title}
-                    onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-white/15 bg-[#0a0e1a] px-3 py-2 text-xs text-[#f6f1ea]"
-                  />
-                </label>
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-xs font-medium text-[#cbd5e1]">
-                    <span>Calendar Window</span>
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => applyQuickWindow("this_week")}
-                        className="rounded border border-white/15 bg-[#0a0e1a] px-2 py-0.5 font-mono text-[10px] text-[#cbd5e1] hover:border-[#58b6fa]"
-                      >
-                        This Wk
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyQuickWindow("next_week")}
-                        className="rounded border border-white/15 bg-[#0a0e1a] px-2 py-0.5 font-mono text-[10px] text-[#cbd5e1] hover:border-[#58b6fa]"
-                      >
-                        Next Wk
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyQuickWindow("month")}
-                        className="rounded border border-white/15 bg-[#0a0e1a] px-2 py-0.5 font-mono text-[10px] text-[#cbd5e1] hover:border-[#58b6fa]"
-                      >
-                        Month
-                      </button>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="date"
-                      value={draft.startDate}
-                      onChange={(e) =>
-                        setDraft({ ...draft, startDate: e.target.value })
-                      }
-                      className="rounded-xl border border-white/15 bg-[#0a0e1a] px-2.5 py-1.5 text-xs text-[#f6f1ea]"
-                    />
-                    <input
-                      type="date"
-                      value={draft.endDate}
-                      onChange={(e) =>
-                        setDraft({ ...draft, endDate: e.target.value })
-                      }
-                      className="rounded-xl border border-white/15 bg-[#0a0e1a] px-2.5 py-1.5 text-xs text-[#f6f1ea]"
-                    />
-                  </div>
-                </div>
-
-                <label className="block text-xs font-medium text-[#cbd5e1]">
-                  Teacher Steering Note
-                  <textarea
-                    rows={2}
-                    data-testid="builder-summary-input"
-                    value={draft.summary}
-                    onChange={(e) =>
-                      setDraft({ ...draft, summary: e.target.value })
-                    }
-                    className="mt-1 w-full rounded-xl border border-white/15 bg-[#0a0e1a] px-3 py-2 text-xs text-[#f6f1ea]"
-                  />
-                </label>
-
-                <div className="space-y-1.5">
-                  <div className="text-xs font-medium text-[#cbd5e1]">
-                    Key Facts &amp; Vocab
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {draft.keyFacts.map((fact, idx) => (
-                      <span
-                        key={`${fact}-${idx}`}
-                        className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0a0e1a] px-2.5 py-0.5 text-[11px] text-[#cbd5e1]"
-                      >
-                        <span>{fact}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              keyFacts: draft.keyFacts.filter((_, i) => i !== idx),
-                            })
-                          }
-                          className="text-[#8892b0] hover:text-[#f87171]"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                    {draft.vocab.map((word, idx) => (
-                      <span
-                        key={`${word}-${idx}`}
-                        className="inline-flex items-center gap-1 rounded-full border border-dashed border-white/20 bg-[#0a0e1a] px-2.5 py-0.5 font-mono text-[11px] text-[#58b6fa]"
-                      >
-                        <span>#{word}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              vocab: draft.vocab.filter((_, i) => i !== idx),
-                            })
-                          }
-                          className="text-[#8892b0] hover:text-[#f87171]"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={chipInput}
-                      onChange={(e) => setChipInput(e.target.value)}
-                      placeholder="Add fact or #vocab..."
-                      className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#0a0e1a] px-2.5 py-1.5 text-xs text-[#f6f1ea]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = chipInput.trim();
-                        if (!val) return;
-                        if (val.startsWith("#")) {
-                          const tag = val.slice(1).trim();
-                          if (tag) {
-                            setDraft({ ...draft, vocab: [...draft.vocab, tag] });
-                          }
-                        } else {
-                          setDraft({
-                            ...draft,
-                            keyFacts: [...draft.keyFacts, val],
-                          });
-                        }
-                        setChipInput("");
-                      }}
-                      className="rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-[#f6f1ea] hover:bg-white/10"
-                    >
-                      Add
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. Variable Controls */}
-              <div className="rounded-2xl border border-[#232c3f] bg-[#131826] p-4 space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-[#f6f1ea]">
-                    3. Variable Controls
-                  </h3>
-                  <span className="font-mono text-[11px] text-[#8892b0]">
-                    Light Steering
-                  </span>
-                </div>
-
-                <div>
-                  <div className="mb-1.5 text-xs font-medium text-[#cbd5e1]">
-                    Blend Intensity
-                  </div>
-                  <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-[#0a0e1a] p-1">
-                    {(
-                      [
-                        { id: "subtle", label: "Subtle" },
-                        { id: "balanced", label: "Balanced" },
-                        { id: "spotlight", label: "Spotlight (+1)" },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`builder-intensity-${opt.id}`}
-                        onClick={() =>
-                          setDraft({ ...draft, blendIntensity: opt.id })
-                        }
-                        className={`rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
-                          draft.blendIntensity === opt.id
-                            ? "bg-white text-black"
-                            : "text-[#8892b0] hover:text-[#f6f1ea]"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="mb-1.5 text-xs font-medium text-[#cbd5e1]">
-                    Block Mix / Modality Tilt
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                    {(
-                      [
-                        { id: "balanced", label: "Balanced" },
-                        { id: "story_rich", label: "Story-Rich" },
-                        { id: "hands_on", label: "Hands-On" },
-                        { id: "game_visual", label: "Game/Visual" },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`builder-tilt-${opt.id}`}
-                        onClick={() =>
-                          setDraft({ ...draft, modalityTilt: opt.id })
-                        }
-                        className={`rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
-                          draft.modalityTilt === opt.id
-                            ? "border-[#58b6fa] bg-[#58b6fa]/20 text-[#f6f1ea]"
-                            : "border-white/10 bg-[#0a0e1a] text-[#8892b0] hover:text-[#f6f1ea]"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="mb-1.5 text-xs font-medium text-[#cbd5e1]">
-                    Target Subjects
-                  </div>
+              {showFineTune && (
+                <div className="mt-3 space-y-3">
                   <div className="flex flex-wrap gap-1.5">
                     {BUILDER_SUBJECTS.map((subj) => {
                       const on = draft.targetSubjects.includes(subj);
@@ -820,24 +667,18 @@ export function BuilderStudio({
                                 : [...draft.targetSubjects, subj],
                             });
                           }}
-                          className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
                             on
                               ? "border-[#58b6fa]/60 bg-[#58b6fa]/15 text-[#f6f1ea]"
-                              : "border-white/10 bg-[#0a0e1a] text-[#8892b0] opacity-60"
+                              : "border-white/10 text-[#9aa5c4] opacity-55"
                           }`}
                         >
-                          {on ? "✓ " : ""}
                           {SUBJECT_LABELS[subj]}
                         </button>
                       );
                     })}
                   </div>
-                </div>
 
-                <div>
-                  <div className="mb-1.5 text-xs font-medium text-[#cbd5e1]">
-                    Target Interest Groups
-                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {CANONICAL_PACK_IDS.map((pid) => {
                       const pack = packs.find((p) => p.id === pid);
@@ -856,10 +697,10 @@ export function BuilderStudio({
                                 : [...draft.targetPackIds, pid],
                             });
                           }}
-                          className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
                             on
                               ? "border-white/30 bg-white/10 text-[#f6f1ea]"
-                              : "border-white/10 bg-[#0a0e1a] text-[#8892b0] opacity-55"
+                              : "border-white/10 text-[#9aa5c4] opacity-50"
                           }`}
                         >
                           <span
@@ -872,147 +713,75 @@ export function BuilderStudio({
                     })}
                   </div>
                 </div>
-
-                <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
-                  <button
-                    type="button"
-                    data-testid="builder-save-btn"
-                    disabled={busy || piiVerdict.verdict === "block"}
-                    onClick={() =>
-                      void persistDirective(
-                        draft.status === "active" ? "active" : "scheduled",
-                        "Saved",
-                      )
-                    }
-                    className="flex-1 rounded-xl border border-white/20 bg-white/5 px-3 py-2 text-xs font-semibold text-[#f6f1ea] hover:bg-white/10 disabled:opacity-45"
-                  >
-                    Save / Schedule
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="builder-publish-btn"
-                    disabled={busy || piiVerdict.verdict === "block"}
-                    onClick={() => void persistDirective("active", "Published")}
-                    className="flex-1 rounded-xl bg-white px-3 py-2 text-xs font-bold text-black hover:bg-slate-200 disabled:opacity-45"
-                  >
-                    Publish to Student Decks
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-
-        {/* RIGHT CANVAS (~62% -> 7 cols) */}
-        <section className="space-y-4 lg:col-span-7">
-          <div className="rounded-2xl border border-[#232c3f] bg-[#131826] p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <div className="flex flex-wrap gap-1 rounded-full bg-white/5 p-1">
-                {(
-                  [
-                    { id: "matrix", label: "All 6 Groups" },
-                    { id: "inspect", label: "Inspect & Tweak" },
-                    { id: "sim", label: "Simulated Student Deck" },
-                  ] as const
-                ).map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    data-testid={`builder-view-${v.id}`}
-                    onClick={() => setSubView(v.id)}
-                    className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
-                      subView === v.id
-                        ? "bg-white text-black"
-                        : "text-[#8892b0] hover:text-[#f6f1ea]"
-                    }`}
-                  >
-                    {v.label}
-                  </button>
-                ))}
-              </div>
-              {draft && (
-                <span className="font-mono text-[11px] text-[#8892b0]">
-                  Preview: {draft.title || "Untitled"} ·{" "}
-                  {getBuilderPreset(draft.presetId)?.tagline ?? "Custom Theme"}
-                </span>
               )}
             </div>
 
-            {!draft ? (
-              <div className="p-8 text-center text-xs text-[#8892b0]">
-                Select or create a theme to preview adaptations across all 6 interest groups.
-              </div>
-            ) : subView === "matrix" ? (
-              <GroupMatrixPreview
-                directive={draft}
-                packs={packs}
-                previews={previews}
-                onPackOverrideChange={(packId, value) => {
-                  if (value === "muted") {
-                    setDraft({
-                      ...draft,
-                      targetPackIds: draft.targetPackIds.filter((id) => id !== packId),
-                    });
-                    return;
-                  }
-                  const nextTargets = draft.targetPackIds.includes(packId)
-                    ? draft.targetPackIds
-                    : [...draft.targetPackIds, packId];
-                  const nextOverrides = { ...draft.packOverrides };
-                  const curOv = { ...(nextOverrides[packId] ?? {}) };
-                  delete curOv.disabled;
-                  if (value === "inherit") delete curOv.intensity;
-                  else curOv.intensity = value;
-                  nextOverrides[packId] = curOv;
+            {/* One Smart Primary CTA */}
+            <button
+              type="button"
+              data-testid="builder-apply-btn"
+              disabled={busy || piiVerdict.verdict === "block"}
+              onClick={() => void handleApply()}
+              className="w-full rounded-xl bg-white px-4 py-3 text-sm font-bold text-black transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-[#58b6fa] disabled:opacity-45"
+            >
+              {primaryLabel}
+            </button>
+          </section>
+
+          {/* RIGHT PANE: Unified live preview */}
+          <section className="rounded-2xl border border-white/10 bg-[#0d1220] p-5 lg:col-span-7">
+            <BuilderPreview
+              directive={draft}
+              packs={packs}
+              previews={previews}
+              selectedPackId={selectedPackId}
+              onSelectPack={setSelectedPackId}
+              onPackOverrideChange={(packId, value) => {
+                if (value === "muted") {
+                  if (draft.targetPackIds.length <= 1) return;
                   setDraft({
                     ...draft,
-                    targetPackIds: nextTargets,
-                    packOverrides: nextOverrides,
+                    targetPackIds: draft.targetPackIds.filter((id) => id !== packId),
                   });
-                }}
-                onInspectPack={(packId) => {
-                  setSelectedPackId(packId);
-                  setSubView("inspect");
-                }}
-              />
-            ) : subView === "inspect" ? (
-              <GroupDeckInspector
-                directive={draft}
-                packs={packs}
-                previews={previews}
-                selectedPackId={selectedPackId}
-                onSelectPack={setSelectedPackId}
-                onEditBlock={(packId, blockId, patch) => {
-                  const nextOverrides = { ...draft.packOverrides };
-                  const curOv = { ...(nextOverrides[packId] ?? {}) };
-                  const curEdits = { ...(curOv.blockEdits ?? {}) };
-                  curEdits[blockId] = patch;
-                  curOv.blockEdits = curEdits;
-                  nextOverrides[packId] = curOv;
-                  setDraft({ ...draft, packOverrides: nextOverrides });
-                }}
-                onResetBlock={(packId, blockId) => {
-                  const nextOverrides = { ...draft.packOverrides };
-                  const curOv = { ...(nextOverrides[packId] ?? {}) };
-                  const curEdits = { ...(curOv.blockEdits ?? {}) };
-                  delete curEdits[blockId];
-                  curOv.blockEdits = curEdits;
-                  nextOverrides[packId] = curOv;
-                  setDraft({ ...draft, packOverrides: nextOverrides });
-                }}
-              />
-            ) : (
-              <StudentDeckSimulator
-                directive={draft}
-                packs={packs}
-                previews={previews}
-                selectedPackId={selectedPackId}
-                onSelectPack={setSelectedPackId}
-              />
-            )}
-          </div>
-        </section>
-      </div>
+                  return;
+                }
+                const nextTargets = draft.targetPackIds.includes(packId)
+                  ? draft.targetPackIds
+                  : [...draft.targetPackIds, packId];
+                const nextOverrides = { ...draft.packOverrides };
+                const curOv = { ...(nextOverrides[packId] ?? {}) };
+                delete curOv.disabled;
+                if (value === "inherit") delete curOv.intensity;
+                else curOv.intensity = value;
+                nextOverrides[packId] = curOv;
+                setDraft({
+                  ...draft,
+                  targetPackIds: nextTargets,
+                  packOverrides: nextOverrides,
+                });
+              }}
+              onEditBlock={(packId, blockId, patch) => {
+                const nextOverrides = { ...draft.packOverrides };
+                const curOv = { ...(nextOverrides[packId] ?? {}) };
+                const curEdits = { ...(curOv.blockEdits ?? {}) };
+                curEdits[blockId] = patch;
+                curOv.blockEdits = curEdits;
+                nextOverrides[packId] = curOv;
+                setDraft({ ...draft, packOverrides: nextOverrides });
+              }}
+              onResetBlock={(packId, blockId) => {
+                const nextOverrides = { ...draft.packOverrides };
+                const curOv = { ...(nextOverrides[packId] ?? {}) };
+                const curEdits = { ...(curOv.blockEdits ?? {}) };
+                delete curEdits[blockId];
+                curOv.blockEdits = curEdits;
+                nextOverrides[packId] = curOv;
+                setDraft({ ...draft, packOverrides: nextOverrides });
+              }}
+            />
+          </section>
+        </div>
+      )}
     </div>
   );
 }
